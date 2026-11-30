@@ -90,6 +90,38 @@
     .lgd { width:12px; height:12px; transform:rotate(45deg); background:#7c3aed; display:inline-block; border-radius:2px; }
     .sect { font-size:13px; font-weight:700; color:#374151; margin:16px 2px 8px; text-transform:uppercase; letter-spacing:.03em; }
     .b-purple { background:#ede9fe; color:#5b21b6; }
+    /* dashboard */
+    body.wide main { max-width:1040px; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:12px; }
+    .kpi { background:#fff; border-radius:12px; padding:12px 14px; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+    .kpi .v { font-size:26px; font-weight:800; line-height:1.1; }
+    .kpi .l { font-size:12px; color:var(--muted); margin-top:4px; }
+    .kpi.bad .v { color:#b91c1c; } .kpi.good .v { color:#15803d; }
+    .bigbar { height:14px; background:#e5e7eb; border-radius:999px; overflow:hidden; display:flex; margin-top:8px; }
+    .bigbar span { display:block; height:100%; }
+    .tbl { width:100%; border-collapse:collapse; font-size:14px; }
+    .tbl th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:6px 6px; border-bottom:1px solid var(--line); }
+    .tbl td { padding:9px 6px; border-bottom:1px solid #f3f4f6; vertical-align:middle; }
+    .tbl td.n, .tbl th.n { text-align:right; font-variant-numeric:tabular-nums; }
+    .minibar { height:8px; background:#e5e7eb; border-radius:999px; overflow:hidden; min-width:70px; }
+    .minibar span { display:block; height:100%; background:#16a34a; }
+    .grid2 { display:grid; grid-template-columns:1fr; gap:12px; }
+    @media (min-width:820px) { .grid2 { grid-template-columns:1fr 1fr; } }
+    .feed .ev { display:flex; gap:10px; padding:9px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
+    .feed .ev:last-child { border-bottom:0; }
+    .feed .t { color:var(--muted); font-size:12px; width:62px; flex:none; padding-top:2px; }
+    .feed .dot { width:10px; height:10px; border-radius:50%; flex:none; margin-top:5px; }
+    .feed .acts { margin-top:6px; } .feed .acts button { flex:0 1 auto; padding:6px 10px; font-size:12px; }
+    .feed img { max-width:260px; width:100%; border-radius:8px; margin-top:6px; }
+    .mini { padding:8px 0; border-bottom:1px solid #f3f4f6; font-size:14px; display:flex; gap:8px; align-items:center; }
+    .mini:last-child { border-bottom:0; }
+    @media print {
+      nav, #diag, .noprint, .acts, #toast { display:none !important; }
+      header { background:#fff !important; color:#111 !important; border-bottom:2px solid #111; }
+      header .sub { color:#333 !important; }
+      body { background:#fff; } .card, .kpi { box-shadow:none; border:1px solid #ddd; break-inside:avoid; }
+      body.wide main { max-width:none; }
+    }
   </style>
 </head>
 <body>
@@ -158,6 +190,25 @@
       </div>
       <button class="btn go" id="saveBtn" disabled>Save punch item</button>
       <div class="small" id="saveHint" style="text-align:center;margin-top:8px"></div>
+    </section>
+
+    <!-- ========== DASHBOARD (office / municipality) ========== -->
+    <section id="vDash" style="display:none">
+      <div class="row noprint" style="margin-bottom:10px">
+        <span class="small" id="dUpdated"></span>
+        <button id="dPrint" style="padding:8px 14px;border:1px solid #d1d5db;border-radius:999px;background:#fff;font-weight:600;font-size:13px;color:#111827">Print / save PDF</button>
+      </div>
+      <div class="kpis" id="dKpis"></div>
+      <div class="card" id="dProgress"></div>
+      <div class="card"><h2>By contractor</h2><div style="overflow-x:auto"><table class="tbl" id="dTable"></table></div></div>
+      <div class="grid2">
+        <div class="card"><h2 id="dFeedTitle">Today</h2><div class="feed" id="dFeed"></div></div>
+        <div>
+          <div class="card"><h2>Overdue</h2><div id="dOverdue"></div></div>
+          <div class="card"><h2>Waiting for engineer check</h2><div id="dChecks"></div></div>
+          <div class="card"><h2>Field reports waiting</h2><div id="dReports"></div></div>
+        </div>
+      </div>
     </section>
 
     <!-- ========== ITEMS ========== -->
@@ -398,7 +449,7 @@
       $('hSub').textContent = '';
     } else {
       api('bootstrap').then(function (j) {
-        S.role = j.role; S.project = j.project; S.me = j.me; S.contractors = j.contractors; S.categories = j.categories; S.items = j.items; S.reports = j.reports || [];
+        S.role = j.role; S.project = j.project; S.me = j.me; S.contractors = j.contractors; S.categories = j.categories; S.items = j.items; S.reports = j.reports || []; S.lastSync = new Date();
         log('Signed in as ' + j.role + ' (' + j.label + ')');
         renderShell();
       }).catch(function (e) {
@@ -410,7 +461,7 @@
     function tabsFor(role) {
       if (role === 'engineer') return [['vNew', 'New item'], ['vItems', 'Items'], ['vCheck', 'To check'], ['vMap', 'Map']];
       if (role === 'contractor') return [['vMap', 'Map'], ['vItems', 'My items'], ['vReport', 'Report issue']];
-      return [['vItems', 'Items'], ['vMap', 'Map']];
+      return [['vDash', 'Overview'], ['vItems', 'Items'], ['vMap', 'Map']];
     }
 
     function renderShell() {
@@ -428,6 +479,11 @@
       each('#nav button', function (b) { b.onclick = function () { show(b.getAttribute('data-v')); }; });
       if (S.role === 'engineer') { setupForm(); setupReview(); setupTriage(); }
       if (S.role === 'contractor') { setupComplete(); setupReport(); }
+      if (S.role === 'dashboard') {
+        document.body.className = 'wide';
+        $('dPrint').onclick = function () { window.print(); };
+        setInterval(function () { if (!document.hidden) refreshItems(); }, 120000);   // live: refresh every 2 minutes
+      }
       setupMapTools();
       if (S.role !== 'dashboard') startGps();
       renderAll();
@@ -437,9 +493,9 @@
     function show(v) {
       if (S.view && ['vComplete', 'vReview', 'vTriage'].indexOf(S.view) < 0) S.prevView = S.view;
       S.view = v;
-      ['vNew', 'vItems', 'vCheck', 'vMap', 'vComplete', 'vReview', 'vReport', 'vTriage'].forEach(function (id) { $(id).style.display = id === v ? 'block' : 'none'; });
+      ['vNew', 'vItems', 'vCheck', 'vMap', 'vComplete', 'vReview', 'vReport', 'vTriage', 'vDash'].forEach(function (id) { $(id).style.display = id === v ? 'block' : 'none'; });
       each('#nav button', function (b) { b.className = b.getAttribute('data-v') === v ? 'on' : ''; });
-      if (v === 'vItems' || v === 'vCheck' || v === 'vMap' || v === 'vReport') refreshItems();
+      if (v === 'vItems' || v === 'vCheck' || v === 'vMap' || v === 'vReport' || v === 'vDash') refreshItems();
       if (v === 'vMap') showMap();
       window.scrollTo(0, 0);
     }
@@ -450,13 +506,14 @@
       if (S.role === 'engineer') renderCheck();
       if (map) renderMap();
       if (S.role === 'contractor') renderMyReports();
+      if (S.role === 'dashboard') renderDash();
       var n = S.items.filter(function (it) { return it.status === 'Completed'; }).length +
               S.reports.filter(function (r) { return r.triage === 'Submitted'; }).length;
       each('#nav button[data-v=vCheck]', function (b) { b.innerHTML = 'To check' + (n ? '<span class="cnt">' + n + '</span>' : ''); });
     }
 
     function refreshItems() {
-      api('listItems').then(function (j) { S.items = j.items; S.reports = j.reports || []; renderAll(); })
+      api('listItems').then(function (j) { S.items = j.items; S.reports = j.reports || []; S.lastSync = new Date(); renderAll(); })
         .catch(function (e) { log('Refresh failed: ' + e.message); });
     }
 
@@ -942,6 +999,93 @@
           log((decision === 'approve' ? 'Approved ' : 'Rejected ') + j.item.id); rItem = null; goBack();
         }).catch(function (e) { toast('Not saved: ' + e.message, 5000); log('Review failed: ' + e.message); })
         .then(function () { review.busy = false; });
+    }
+
+    // ================= DASHBOARD =================
+    function isToday(iso) { return !!iso && ymdOf(new Date(iso)) === todayYmd(); }
+    function hhmm(iso) { return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
+    function kpi(v, l, cls) { return '<div class="kpi ' + (cls || '') + '"><div class="v">' + v + '</div><div class="l">' + l + '</div></div>'; }
+    function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+
+    function renderDash() {
+      var items = S.items, n = items.length;
+      var cnt = function (fn) { return items.filter(fn).length; };
+      var open = cnt(function (it) { return it.status === 'Open'; }), rej = cnt(function (it) { return it.status === 'Rejected'; });
+      var chk = cnt(function (it) { return it.status === 'Completed'; }), ok = cnt(function (it) { return it.status === 'Approved'; });
+      var over = cnt(isOverdue), hi = cnt(function (it) { return it.highPriority && it.status !== 'Approved'; });
+      var doneToday = cnt(function (it) { return isToday(it.completedAt); });
+      var dl = S.project.deadline ? daysUntil(S.project.deadline) : null;
+      $('dUpdated').textContent = 'Live · updated ' + (S.lastSync ? S.lastSync.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '') + ' · refreshes every 2 minutes';
+
+      $('dKpis').innerHTML =
+        kpi(pct(ok, n) + '%', 'Approved (' + ok + ' of ' + n + ')', 'good') +
+        kpi(open + rej, 'Open' + (rej ? ' (' + rej + ' rejected, redo)' : ''), open + rej ? '' : 'good') +
+        kpi(chk, 'Waiting for engineer check') +
+        kpi(over, 'Overdue', over ? 'bad' : '') +
+        kpi(doneToday, 'Completed today') +
+        kpi(dl === null ? '–' : (dl >= 0 ? dl : 'Past'), dl === null ? 'No deadline set' : (dl >= 0 ? 'Days to deadline (' + fmtDate(S.project.deadline) + ')' : 'Deadline passed ' + (-dl) + ' days ago'), dl !== null && dl < 0 && ok < n ? 'bad' : '');
+
+      var seg = function (v, color) { return v ? '<span style="width:' + (v / n * 100) + '%;background:' + color + '"></span>' : ''; };
+      $('dProgress').innerHTML = '<div class="row"><h2 style="margin:0">Punch list progress</h2><span class="small">' + n + ' item' + (n === 1 ? '' : 's') + (hi ? ' · <b style="color:#b91c1c">' + hi + ' high priority</b>' : '') + '</span></div>' +
+        (n ? '<div class="bigbar">' + seg(ok, '#16a34a') + seg(chk, '#eab308') + seg(rej, '#f97316') + seg(open, '#dc2626') + '</div>' +
+        '<div class="legend"><span><span class="lg" style="background:#16a34a"></span>Approved ' + ok + '</span><span><span class="lg" style="background:#eab308"></span>Waiting for check ' + chk + '</span>' +
+        '<span><span class="lg" style="background:#f97316"></span>Rejected ' + rej + '</span><span><span class="lg" style="background:#dc2626"></span>Open ' + open + '</span></div>'
+        : '<div class="small" style="margin-top:8px">No punch items yet.</div>');
+
+      // per contractor
+      var cons = S.me ? [S.me] : S.contractors;
+      var rows = cons.map(function (c) {
+        var mine = items.filter(function (it) { return it.contractorId === c.id; });
+        var f = function (fn) { return mine.filter(fn).length; };
+        var a = f(function (it) { return it.status === 'Approved'; });
+        return { c: c, total: mine.length, open: f(isOpenish), chk: f(function (it) { return it.status === 'Completed'; }), ok: a,
+                 over: f(isOverdue), today: f(function (it) { return isToday(it.completedAt); }), p: pct(a, mine.length) };
+      }).filter(function (r) { return r.total || S.me; });
+      $('dTable').innerHTML = '<tr><th>Contractor</th><th class="n">Open</th><th class="n">To check</th><th class="n">Approved</th><th class="n">Overdue</th><th class="n">Done today</th><th>Complete</th></tr>' +
+        (rows.length ? rows.map(function (r) {
+          return '<tr><td><span class="swatch" style="background:' + esc(r.c.color) + '"></span>' + esc(r.c.company) + '</td>' +
+            '<td class="n">' + r.open + '</td><td class="n">' + r.chk + '</td><td class="n">' + r.ok + '</td>' +
+            '<td class="n"' + (r.over ? ' style="color:#b91c1c;font-weight:700"' : '') + '>' + r.over + '</td><td class="n">' + r.today + '</td>' +
+            '<td><div class="row" style="gap:8px"><div class="minibar" style="flex:1"><span style="width:' + r.p + '%"></span></div><span class="small">' + r.p + '%</span></div></td></tr>';
+        }).join('') : '<tr><td colspan="7" class="small">No items assigned yet.</td></tr>');
+
+      // today's activity feed
+      var ev = [];
+      items.forEach(function (it) {
+        var c = conById(it.contractorId) || { company: '', color: '#9ca3af' };
+        var tag = '#' + it.no + ' ' + esc(it.category);
+        if (isToday(it.createdAt)) ev.push([it.createdAt, c.color, '<b>New item ' + tag + '</b> for ' + esc(c.company) + ' · by ' + esc(it.createdBy), it.beforePhotoId, '', it.id]);
+        if (isToday(it.completedAt)) ev.push([it.completedAt, c.color, '<b>Completed ' + tag + '</b> · ' + esc(c.company) + ' · ' + esc(it.completedBy) + (it.doneNotes ? ' · "' + esc(it.doneNotes) + '"' : ''), it.beforePhotoId, it.afterPhotoId, it.id]);
+        if (isToday(it.reviewedAt)) ev.push([it.reviewedAt, c.color, '<b>' + (it.status === 'Rejected' ? 'Rejected ' : 'Approved ') + tag + '</b> by ' + esc(it.reviewedBy) + (it.status === 'Rejected' && it.rejectReason ? ' · "' + esc(it.rejectReason) + '"' : ''), '', '', it.id]);
+      });
+      S.reports.forEach(function (r) {
+        var c = conById(r.contractorId) || { company: '' };
+        if (isToday(r.submittedAt)) ev.push([r.submittedAt, '#7c3aed', '<b>Field report ' + r.no + '</b> from ' + esc(r.workerName) + ' (' + esc(c.company) + ') · ' + esc(r.notes), r.photoId, '', r.id]);
+      });
+      ev.sort(function (a, b) { return a[0] < b[0] ? 1 : -1; });
+      $('dFeedTitle').textContent = 'Today · ' + new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      $('dFeed').innerHTML = ev.length ? ev.map(function (e, i) {
+        var box = 'dfe-' + i;
+        return '<div class="ev"><div class="t">' + hhmm(e[0]) + '</div><div class="dot" style="background:' + esc(e[1]) + '"></div><div style="flex:1;min-width:0">' + e[2] +
+          ((e[3] || e[4]) ? '<div class="acts">' + (e[3] ? '<button data-act="photo" data-file="' + esc(e[3]) + '" data-box="' + box + 'b">' + (e[4] ? 'Before' : 'Photo') + '</button>' : '') +
+          (e[4] ? '<button data-act="photo" data-file="' + esc(e[4]) + '" data-box="' + box + 'a">After</button>' : '') + '</div>' : '') +
+          '<div id="' + box + 'b"></div><div id="' + box + 'a"></div></div></div>';
+      }).join('') : '<div class="small">No activity yet today.</div>';
+
+      var mini = function (it, extra) {
+        var c = conById(it.contractorId) || { company: '', color: '#9ca3af' };
+        return '<div class="mini"><span class="swatch" style="background:' + esc(c.color) + '"></span><div style="flex:1;min-width:0"><b>#' + it.no + ' ' + esc(it.category) + '</b> · ' + esc(it.description) +
+          '<div class="small">' + esc(c.company) + ' · ' + extra + '</div></div>' + (it.highPriority ? '<span class="badge b-bad">HIGH</span>' : '') + '</div>';
+      };
+      var overdue = items.filter(isOverdue).sort(function (a, b) { return effectiveDue(a) < effectiveDue(b) ? -1 : 1; });
+      $('dOverdue').innerHTML = overdue.length ? overdue.map(function (it) { return mini(it, 'due ' + fmtDate(effectiveDue(it)) + ' (' + (-daysUntil(effectiveDue(it))) + ' days late)'); }).join('') : '<div class="small">Nothing overdue.</div>';
+      var waits = items.filter(function (it) { return it.status === 'Completed'; }).sort(function (a, b) { return (a.completedAt || '') < (b.completedAt || '') ? -1 : 1; });
+      $('dChecks').innerHTML = waits.length ? waits.map(function (it) { return mini(it, 'completed ' + fmtWhen(it.completedAt) + ' by ' + esc(it.completedBy)); }).join('') : '<div class="small">Nothing waiting.</div>';
+      var reps = S.reports.filter(function (r) { return r.triage === 'Submitted'; });
+      $('dReports').innerHTML = reps.length ? reps.map(function (r) {
+        var c = conById(r.contractorId) || { company: '' };
+        return '<div class="mini"><span class="lgd"></span><div style="flex:1"><b>Report ' + r.no + '</b> · ' + esc(r.notes) + '<div class="small">' + esc(c.company) + ' · ' + esc(r.workerName) + ' · ' + fmtWhen(r.submittedAt) + '</div></div></div>';
+      }).join('') : '<div class="small">None waiting.</div>';
     }
 
     // ================= REPORT AN ISSUE (contractor) =================
