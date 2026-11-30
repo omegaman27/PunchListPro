@@ -85,6 +85,11 @@
     .pin.overdue::after { content:''; position:absolute; inset:-7px; border-radius:50%; border:3px solid #dc2626; animation:pulse 1.4s ease-out infinite; }
     @keyframes pulse { 0% { transform:scale(.8); opacity:1; } 100% { transform:scale(1.5); opacity:0; } }
     #sheet { margin-top:10px; }
+    .dia { width:22px; height:22px; transform:rotate(45deg); background:#7c3aed; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.45); border-radius:3px; display:flex; align-items:center; justify-content:center; }
+    .dia span { transform:rotate(-45deg); color:#fff; font-weight:800; font-size:10px; font-family:-apple-system, Roboto, Arial, sans-serif; }
+    .lgd { width:12px; height:12px; transform:rotate(45deg); background:#7c3aed; display:inline-block; border-radius:2px; }
+    .sect { font-size:13px; font-weight:700; color:#374151; margin:16px 2px 8px; text-transform:uppercase; letter-spacing:.03em; }
+    .b-purple { background:#ede9fe; color:#5b21b6; }
   </style>
 </head>
 <body>
@@ -206,6 +211,53 @@
       <div class="small" id="cHint" style="text-align:center;margin-top:8px"></div>
     </section>
 
+    <!-- ========== REPORT AN ISSUE (contractor) ========== -->
+    <section id="vReport" style="display:none">
+      <div class="card small">Found something that is not on your list? Document it here with a photo and location. The engineer decides what happens next, and you keep a dated record either way.</div>
+      <div class="card">
+        <h2>Photo <span class="small">(required)</span></h2>
+        <div class="filebtn">
+          <button class="btn primary" type="button" id="fPhotoBtn">Take photo</button>
+          <input type="file" id="fPhoto" accept="image/*" capture="environment">
+        </div>
+        <img id="fPrev" class="prev" alt="Report photo preview">
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0">Location</h2><span class="badge b-gray gpsBadge">Waiting&hellip;</span></div>
+        <div class="small gpsText" style="margin-top:6px">Getting your location&hellip;</div>
+        <button class="btn light gpsRetry" style="margin-top:10px;display:none">Try location again</button>
+      </div>
+      <div class="card">
+        <label for="fNotes" style="margin-top:0">What did you find? <span class="req">*</span></label>
+        <textarea id="fNotes" placeholder="e.g., Mailbox knocked over at 1420 Wilmot, existing crack in driveway before our work"></textarea>
+      </div>
+      <button class="btn go" id="fSave" disabled>Send report to engineer</button>
+      <div class="small" id="fHint" style="text-align:center;margin-top:8px"></div>
+      <div class="sect">Your reports</div>
+      <div id="myReports"></div>
+    </section>
+
+    <!-- ========== CONVERT REPORT (engineer) ========== -->
+    <section id="vTriage" style="display:none">
+      <button class="back" data-act="back">&larr; Back</button>
+      <div class="card" id="tInfo"></div>
+      <div class="card">
+        <h2>New punch item from this report</h2>
+        <label for="tCat">Category <span class="req">*</span></label>
+        <select id="tCat"></select>
+        <label for="tCon">Responsible contractor <span class="req">*</span></label>
+        <select id="tCon"></select>
+        <label for="tDesc">What needs to be fixed <span class="req">*</span></label>
+        <textarea id="tDesc"></textarea>
+        <label for="tLoc">Location note <span class="small">(optional)</span></label>
+        <input type="text" id="tLoc">
+        <div class="toggle"><div><b>High priority</b></div><input type="checkbox" id="tHp"></div>
+        <label for="tDue">Due date <span class="small">(optional)</span></label>
+        <input type="date" id="tDue">
+      </div>
+      <button class="btn go" id="tSave" disabled>Create punch item</button>
+    </section>
+
     <!-- ========== REVIEW (engineer) ========== -->
     <section id="vReview" style="display:none">
       <button class="back" data-act="back">&larr; Back</button>
@@ -318,13 +370,15 @@
     var keyMatch = String(location.href).match(/[ECD]-[0-9a-fA-F]{40}/);
     var KEY = keyMatch ? keyMatch[0] : (store.get('plp_key') || '').trim();
     if (keyMatch) store.set('plp_key', KEY);
-    var S = { role: null, project: null, me: null, contractors: [], categories: [], items: [], filter: 'open', view: null, prevView: null, showApproved: false };
-    var photo = null, aPhoto = null, cItem = null, rItem = null;
+    var S = { role: null, project: null, me: null, contractors: [], categories: [], items: [], reports: [], filter: 'open', view: null, prevView: null, showApproved: false };
+    var photo = null, aPhoto = null, fPhoto = null, cItem = null, rItem = null, tRep = null;
     var fixes = [], watchId = null;
 
     function conById(id) { for (var i = 0; i < S.contractors.length; i++) if (S.contractors[i].id === id) return S.contractors[i]; return null; }
     function catByName(n) { for (var i = 0; i < S.categories.length; i++) if (S.categories[i].name === n) return S.categories[i]; return null; }
     function itemById(id) { for (var i = 0; i < S.items.length; i++) if (S.items[i].id === id) return S.items[i]; return null; }
+    function repById(id) { for (var i = 0; i < S.reports.length; i++) if (S.reports[i].id === id) return S.reports[i]; return null; }
+    function upsertRep(r) { for (var i = 0; i < S.reports.length; i++) if (S.reports[i].id === r.id) { S.reports[i] = r; return; } S.reports.push(r); }
     function upsertItem(it) { for (var i = 0; i < S.items.length; i++) if (S.items[i].id === it.id) { S.items[i] = it; return; } S.items.push(it); }
     function effectiveDue(it) { return it.dueDate || (S.project && S.project.deadline) || ''; }
     function isOpenish(it) { return it.status === 'Open' || it.status === 'Rejected'; }
@@ -337,14 +391,14 @@
     log('Link code used: ' + (KEY ? KEY.slice(0, 2) + '...' + KEY.slice(-6) + ' (' + KEY.length + ' chars)' : 'none') +
         ' | from ' + (keyMatch ? 'this link' : 'saved on phone'));
     $('name').value = store.get('plp_name') || '';
-    $('name').addEventListener('input', function () { store.set('plp_name', myName()); updateSave(); updateComplete(); });
+    $('name').addEventListener('input', function () { store.set('plp_name', myName()); updateSave(); updateComplete(); updateReport(); });
 
     if (!KEY) {
       $('loading').innerHTML = '<b>No access link.</b><br>Open Punch List Pro using the private link your engineer sent you.';
       $('hSub').textContent = '';
     } else {
       api('bootstrap').then(function (j) {
-        S.role = j.role; S.project = j.project; S.me = j.me; S.contractors = j.contractors; S.categories = j.categories; S.items = j.items;
+        S.role = j.role; S.project = j.project; S.me = j.me; S.contractors = j.contractors; S.categories = j.categories; S.items = j.items; S.reports = j.reports || [];
         log('Signed in as ' + j.role + ' (' + j.label + ')');
         renderShell();
       }).catch(function (e) {
@@ -355,7 +409,7 @@
 
     function tabsFor(role) {
       if (role === 'engineer') return [['vNew', 'New item'], ['vItems', 'Items'], ['vCheck', 'To check'], ['vMap', 'Map']];
-      if (role === 'contractor') return [['vItems', 'My items'], ['vMap', 'Map']];
+      if (role === 'contractor') return [['vMap', 'Map'], ['vItems', 'My items'], ['vReport', 'Report issue']];
       return [['vItems', 'Items'], ['vMap', 'Map']];
     }
 
@@ -372,20 +426,20 @@
       $('nav').innerHTML = tabs.map(function (t) { return '<button data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('');
       $('nav').style.display = 'flex';
       each('#nav button', function (b) { b.onclick = function () { show(b.getAttribute('data-v')); }; });
-      if (S.role === 'engineer') { setupForm(); setupReview(); }
-      if (S.role === 'contractor') setupComplete();
+      if (S.role === 'engineer') { setupForm(); setupReview(); setupTriage(); }
+      if (S.role === 'contractor') { setupComplete(); setupReport(); }
       setupMapTools();
       if (S.role !== 'dashboard') startGps();
       renderAll();
-      show(S.role === 'contractor' ? 'vMap' : tabs[0][0]);
+      show(tabs[0][0]);
     }
 
     function show(v) {
-      if (S.view && S.view !== 'vComplete' && S.view !== 'vReview') S.prevView = S.view;
+      if (S.view && ['vComplete', 'vReview', 'vTriage'].indexOf(S.view) < 0) S.prevView = S.view;
       S.view = v;
-      ['vNew', 'vItems', 'vCheck', 'vMap', 'vComplete', 'vReview'].forEach(function (id) { $(id).style.display = id === v ? 'block' : 'none'; });
+      ['vNew', 'vItems', 'vCheck', 'vMap', 'vComplete', 'vReview', 'vReport', 'vTriage'].forEach(function (id) { $(id).style.display = id === v ? 'block' : 'none'; });
       each('#nav button', function (b) { b.className = b.getAttribute('data-v') === v ? 'on' : ''; });
-      if (v === 'vItems' || v === 'vCheck' || v === 'vMap') refreshItems();
+      if (v === 'vItems' || v === 'vCheck' || v === 'vMap' || v === 'vReport') refreshItems();
       if (v === 'vMap') showMap();
       window.scrollTo(0, 0);
     }
@@ -395,12 +449,14 @@
       renderItems();
       if (S.role === 'engineer') renderCheck();
       if (map) renderMap();
-      var n = S.items.filter(function (it) { return it.status === 'Completed'; }).length;
+      if (S.role === 'contractor') renderMyReports();
+      var n = S.items.filter(function (it) { return it.status === 'Completed'; }).length +
+              S.reports.filter(function (r) { return r.triage === 'Submitted'; }).length;
       each('#nav button[data-v=vCheck]', function (b) { b.innerHTML = 'To check' + (n ? '<span class="cnt">' + n + '</span>' : ''); });
     }
 
     function refreshItems() {
-      api('listItems').then(function (j) { S.items = j.items; renderAll(); })
+      api('listItems').then(function (j) { S.items = j.items; S.reports = j.reports || []; renderAll(); })
         .catch(function (e) { log('Refresh failed: ' + e.message); });
     }
 
@@ -412,7 +468,7 @@
       watchId = navigator.geolocation.watchPosition(function (p) {
         fixes.push({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() });
         if (fixes.length > 40) fixes.shift();
-        renderGps(); updateSave(); updateComplete(); drawMe();
+        renderGps(); updateSave(); updateComplete(); updateReport(); drawMe();
       }, function (err) {
         var why = { 1: 'Location blocked', 2: 'No GPS signal', 3: 'GPS timed out' }[err.code] || 'GPS error';
         setGps('bad', why, err.code === 1
@@ -451,7 +507,7 @@
       each('.gpsBadge', function (b) { b.className = 'badge gpsBadge b-' + kind; b.textContent = badge; });
       each('.gpsText', function (t) { t.textContent = text; });
     }
-    setInterval(function () { if (S.view === 'vNew' || S.view === 'vComplete') renderGps(); }, 3000);
+    setInterval(function () { if (S.view === 'vNew' || S.view === 'vComplete' || S.view === 'vReport') renderGps(); }, 3000);
 
     // ================= item cards (shared by list, map and To check) =================
     function statusBadge(s) {
@@ -505,6 +561,11 @@
       else if (act === 'complete') openComplete(id);
       else if (act === 'review') openReview(id);
       else if (act === 'back') goBack();
+      else if (act === 'onmaprep') { show('vMap'); setTimeout(function () { focusReport(id); }, 150); }
+      else if (act === 'convert') openTriage(id);
+      else if (act === 'note') triage(id, 'note');
+      else if (act === 'dismissOpen') { var bx = $('dis-' + b.getAttribute('data-box')); if (bx) bx.style.display = 'block'; }
+      else if (act === 'dismiss') { var ta = $('disr-' + b.getAttribute('data-box')); triage(id, 'dismiss', ta ? ta.value.trim() : ''); }
     });
 
     var photoCache = {};
@@ -520,6 +581,41 @@
       btn.textContent = 'Loading…';
       fetchPhoto(fileId).then(function (src) { box.innerHTML = '<img src="' + src + '" alt="' + esc(label) + '">'; btn.textContent = 'Hide ' + label; })
         .catch(function (e) { btn.textContent = label; toast('Photo failed: ' + e.message, 4000); });
+    }
+
+    // ================= field report cards =================
+    function triageBadge(t) {
+      var m = { 'Submitted': ['b-purple', 'Waiting for engineer'], 'Converted': ['b-good', 'Added as punch item'], 'Noted': ['b-gray', 'Kept on record'], 'Dismissed': ['b-gray', 'Dismissed'] };
+      var x = m[t] || ['b-gray', t];
+      return '<span class="badge ' + x[0] + '">' + esc(x[1]) + '</span>';
+    }
+    function reportCardHtml(r, ctx) {
+      var c = conById(r.contractorId) || { company: 'Unknown', color: '#9ca3af' };
+      var dir = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + r.lat + ',' + r.lng;
+      var d = distTo(r), box = ctx + '-r-' + esc(r.id);
+      var main = '';
+      if (S.role === 'engineer' && (r.triage === 'Submitted' || r.triage === 'Noted')) {
+        main = '<button class="main" data-act="convert" data-id="' + esc(r.id) + '">Convert to punch item</button>' +
+          (r.triage === 'Submitted' ? '<button data-act="note" data-id="' + esc(r.id) + '">Note only</button>' : '') +
+          '<button data-act="dismissOpen" data-box="' + box + '">Dismiss</button>';
+      }
+      return '<div class="item"><div class="bar" style="background:#7c3aed"></div><div class="body">' +
+        '<div class="row"><h3>Field report ' + r.no + '</h3>' + triageBadge(r.triage) + '</div>' +
+        '<p>' + esc(r.notes) + '</p>' +
+        '<div class="meta"><span class="badge b-blue"><span class="swatch" style="background:' + esc(c.color) + '"></span>' + esc(c.company) + '</span>' +
+        (d != null ? '<span class="badge b-gray">' + fmtDist(d) + ' away</span>' : '') +
+        (r.linkedItemId ? '<span class="badge b-good">' + esc(r.linkedItemId) + '</span>' : '') + '</div>' +
+        '<div class="small" style="margin-top:8px">' + esc(r.id) + ' · from ' + esc(r.workerName) + ' · ' + fmtWhen(r.submittedAt) +
+        (r.accuracy != null ? ' · GPS ±' + Math.round(r.accuracy) + ' m' : '') +
+        (r.triagedBy ? ' · ' + esc(r.triage.toLowerCase()) + ' by ' + esc(r.triagedBy) : '') + '</div>' +
+        '<div class="acts">' + main +
+        '<button data-act="photo" data-file="' + esc(r.photoId) + '" data-box="' + box + '-p">Photo</button>' +
+        (ctx !== 'map' ? '<button data-act="onmaprep" data-id="' + esc(r.id) + '">On map</button>' : '') +
+        '<a href="' + dir + '" target="_blank" rel="noopener">Directions</a></div>' +
+        '<div id="dis-' + box + '" style="display:none;margin-top:10px"><textarea id="disr-' + box + '" placeholder="Why dismiss? (required)"></textarea>' +
+        '<button class="btn no" style="margin-top:8px" data-act="dismiss" data-id="' + esc(r.id) + '" data-box="' + box + '">Dismiss report</button></div>' +
+        '<div id="' + box + '-p"></div>' +
+        '</div></div>';
     }
 
     // ================= ITEMS LIST =================
@@ -567,15 +663,22 @@
     // ================= TO CHECK (engineer) =================
     function renderCheck() {
       var arr = S.items.filter(function (it) { return it.status === 'Completed'; });
+      var reps = S.reports.filter(function (r) { return r.triage === 'Submitted'; });
+      var noted = S.reports.filter(function (r) { return r.triage === 'Noted'; });
       var f = currentFix();
-      arr.sort(function (a, b) {
+      var near = function (a, b) {
         if (f) return distM(f.lat, f.lng, a.lat, a.lng) - distM(f.lat, f.lng, b.lat, b.lng);
-        return (a.completedAt || '') < (b.completedAt || '') ? -1 : 1;
-      });
-      $('checkHead').innerHTML = arr.length
-        ? '<b>' + arr.length + ' item' + (arr.length === 1 ? '' : 's') + ' completed and waiting for your check.</b> ' + (f ? 'Nearest first.' : 'Oldest first.')
-        : 'Nothing waiting for a check right now.';
-      $('checkList').innerHTML = arr.map(function (it) { return cardHtml(it, 'chk'); }).join('');
+        return 0;
+      };
+      arr.sort(function (a, b) { return f ? near(a, b) : ((a.completedAt || '') < (b.completedAt || '') ? -1 : 1); });
+      reps.sort(near);
+      $('checkHead').innerHTML = (arr.length || reps.length)
+        ? '<b>' + arr.length + ' completed item' + (arr.length === 1 ? '' : 's') + ' to check, ' + reps.length + ' field report' + (reps.length === 1 ? '' : 's') + ' to triage.</b> ' + (f ? 'Nearest first.' : '')
+        : 'Nothing waiting for you right now.';
+      $('checkList').innerHTML =
+        (arr.length ? '<div class="sect">Completed - check the work</div>' + arr.map(function (it) { return cardHtml(it, 'chk'); }).join('') : '') +
+        (reps.length ? '<div class="sect">Field reports - decide what to do</div>' + reps.map(function (r) { return reportCardHtml(r, 'chk'); }).join('') : '') +
+        (noted.length ? '<div class="sect">Field reports kept on record</div>' + noted.map(function (r) { return reportCardHtml(r, 'chkn'); }).join('') : '');
     }
 
     // ================= MAP =================
@@ -627,10 +730,17 @@
         m.on('click', function () { focusItem(it.id, true); });
         markers[it.id] = m;
       });
-      if (S.selected) showSheet(S.selected);
+      S.reports.filter(function (r) { return r.lat != null && (r.triage === 'Submitted' || r.triage === 'Noted'); }).forEach(function (r) {
+        var m = L.marker([r.lat, r.lng], {
+          icon: L.divIcon({ className: '', html: '<div class="dia" style="opacity:' + (r.triage === 'Noted' ? .5 : 1) + '"><span>R' + r.no + '</span></div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+          zIndexOffset: 800
+        }).addTo(layer);
+        m.on('click', function () { showRepSheet(r.id); });
+      });
+      if (S.selected) showSheet(S.selected); else if (S.selectedRep) showRepSheet(S.selectedRep);
     }
     function fitAll() {
-      var pts = mapItems().map(function (it) { return [it.lat, it.lng]; });
+      var pts = mapItems().map(function (it) { return [it.lat, it.lng]; }).concat(S.reports.filter(function (r) { return r.lat != null && r.triage === 'Submitted'; }).map(function (r) { return [r.lat, r.lng]; }));
       var f = currentFix(); if (f) pts.push([f.lat, f.lng]);
       if (pts.length === 1) map.setView(pts[0], 18);
       else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 19 });
@@ -649,8 +759,18 @@
       if (!fromTap) map.setView([it.lat, it.lng], Math.max(map.getZoom(), 18));
       showSheet(id);
     }
+    function focusReport(id) {
+      var r = repById(id); if (!r || !map) return;
+      map.setView([r.lat, r.lng], Math.max(map.getZoom(), 18));
+      showRepSheet(id);
+    }
+    function showRepSheet(id) {
+      var r = repById(id); S.selectedRep = id; S.selected = null;
+      $('sheet').innerHTML = r ? reportCardHtml(r, 'map') : '';
+      if (r) $('sheet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     function showSheet(id) {
-      var it = itemById(id); S.selected = id;
+      var it = itemById(id); S.selected = id; S.selectedRep = null;
       $('sheet').innerHTML = it ? cardHtml(it, 'map') : '';
       if (it) $('sheet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -668,7 +788,7 @@
         h += '<span><span class="lg" style="background:#dc2626"></span>Open</span><span><span class="lg" style="background:#eab308"></span>Awaiting check</span>' +
              '<span><span class="lg" style="background:#16a34a"></span>Approved</span><span>! = rejected, redo</span>';
       }
-      h += '<span>Big dot = high priority</span><span>Pulsing = overdue</span>';
+      h += '<span>Big dot = high priority</span><span>Pulsing = overdue</span><span><span class="lgd"></span>Field report</span>';
       $('legend').innerHTML = h;
     }
 
@@ -822,6 +942,98 @@
           log((decision === 'approve' ? 'Approved ' : 'Rejected ') + j.item.id); rItem = null; goBack();
         }).catch(function (e) { toast('Not saved: ' + e.message, 5000); log('Review failed: ' + e.message); })
         .then(function () { review.busy = false; });
+    }
+
+    // ================= REPORT AN ISSUE (contractor) =================
+    function setupReport() {
+      $('fPhoto').onchange = function (e) {
+        var f = e.target.files && e.target.files[0]; if (!f) return;
+        resizePhoto(f, function (dataUrl) { fPhoto = { base64: dataUrl.split(',')[1] }; $('fPrev').src = dataUrl; $('fPrev').style.display = 'block'; $('fPhotoBtn').textContent = 'Retake photo'; updateReport(); });
+      };
+      $('fNotes').oninput = updateReport;
+      $('fSave').onclick = saveReport;
+    }
+    function reportMissing() {
+      var m = [];
+      if (!myName()) m.push('your name');
+      if (!fPhoto) m.push('a photo');
+      if (!currentFix()) m.push('your location');
+      if (!$('fNotes').value.trim()) m.push('what you found');
+      return m;
+    }
+    function updateReport() {
+      if (S.role !== 'contractor') return;
+      var m = reportMissing();
+      $('fSave').disabled = m.length > 0 || saveReport.busy;
+      $('fHint').textContent = m.length ? 'Still needed: ' + m.join(', ') : '';
+    }
+    function saveReport() {
+      if (reportMissing().length || saveReport.busy) return;
+      var f = currentFix();
+      saveReport.busy = true; $('fSave').disabled = true; $('fSave').textContent = 'Sending\u2026';
+      api('submitFieldReport', { photoBase64: fPhoto.base64, lat: f.lat, lng: f.lng, accuracy: f.acc, notes: $('fNotes').value.trim(), name: myName() })
+        .then(function (j) {
+          upsertRep(j.report); renderAll();
+          toast('Report ' + j.report.no + ' sent to the engineer');
+          log('Field report ' + j.report.id);
+          fPhoto = null; $('fPhoto').value = ''; $('fPrev').style.display = 'none'; $('fPhotoBtn').textContent = 'Take photo'; $('fNotes').value = '';
+          $('nameCard').style.display = 'none';
+        }).catch(function (e) { toast('Not sent: ' + e.message, 5000); log('Report failed: ' + e.message); })
+        .then(function () { saveReport.busy = false; $('fSave').textContent = 'Send report to engineer'; updateReport(); });
+    }
+    function renderMyReports() {
+      var reps = S.reports.slice().sort(function (a, b) { return b.no - a.no; });
+      $('myReports').innerHTML = reps.length ? reps.map(function (r) { return reportCardHtml(r, 'mine'); }).join('') : '<div class="empty">No reports yet.</div>';
+    }
+
+    // ================= TRIAGE (engineer) =================
+    function setupTriage() {
+      $('tCat').innerHTML = '<option value="">Choose a category\u2026</option>' + S.categories.map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('');
+      $('tCon').innerHTML = '<option value="">Choose a contractor\u2026</option>' +
+        S.contractors.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.company) + ' (' + esc(c.role) + ')</option>'; }).join('');
+      $('tCat').onchange = function () {
+        var c = catByName($('tCat').value);
+        if (c) {
+          var pick = S.contractors.filter(function (x) { return x.role === c.defaultRole; })[0] || S.contractors.filter(function (x) { return /general|prime/i.test(x.role); })[0];
+          if (pick) $('tCon').value = pick.id;
+          if (c.alwaysHigh) { $('tHp').checked = true; $('tHp').disabled = true; } else $('tHp').disabled = false;
+        }
+        updateTriage();
+      };
+      $('tCon').onchange = updateTriage; $('tDesc').oninput = updateTriage;
+      $('tSave').onclick = function () { triage(tRep && tRep.id, 'convert'); };
+    }
+    function updateTriage() { $('tSave').disabled = !($('tCat').value && $('tCon').value && $('tDesc').value.trim()) || triage.busy; }
+    function openTriage(id) {
+      tRep = repById(id); if (!tRep) return;
+      var c = conById(tRep.contractorId) || { company: '' };
+      $('tInfo').innerHTML = '<h2>Field report ' + tRep.no + '</h2><p style="margin:0">' + esc(tRep.notes) + '</p>' +
+        '<p class="small">From ' + esc(tRep.workerName) + ' (' + esc(c.company) + ') \u00b7 ' + fmtWhen(tRep.submittedAt) + '</p>' +
+        '<div class="acts"><button data-act="photo" data-file="' + esc(tRep.photoId) + '" data-box="tPhotoBox">Photo</button></div><div id="tPhotoBox"></div>' +
+        '<p class="small">The new item uses this report\'s photo and location.</p>';
+      $('tCat').value = ''; $('tCon').value = tRep.contractorId; $('tDesc').value = tRep.notes; $('tLoc').value = '';
+      $('tHp').checked = false; $('tHp').disabled = false; $('tDue').value = '';
+      show('vTriage'); updateTriage();
+      if (!myName()) $('nameCard').style.display = 'block';
+    }
+    function triage(id, decision, reason) {
+      if (!id || triage.busy) return;
+      if (!myName()) { toast('Enter your name at the top first'); $('nameCard').style.display = 'block'; window.scrollTo(0, 0); return; }
+      if (decision === 'dismiss' && !reason) { toast('Type a reason to dismiss'); return; }
+      var body = { reportId: id, decision: decision, reason: reason || '', name: myName() };
+      if (decision === 'convert') {
+        body.category = $('tCat').value; body.contractorId = $('tCon').value; body.description = $('tDesc').value.trim();
+        body.locationNote = $('tLoc').value.trim(); body.highPriority = $('tHp').checked; body.dueDate = $('tDue').value;
+      }
+      triage.busy = true; if (decision === 'convert') $('tSave').disabled = true;
+      api('triageFieldReport', body).then(function (j) {
+        upsertRep(j.report); if (j.item) upsertItem(j.item); renderAll();
+        toast(decision === 'convert' ? 'Created punch item #' + j.item.no : (decision === 'note' ? 'Report kept on record' : 'Report dismissed'));
+        log('Triage ' + j.report.id + ': ' + j.report.triage);
+        if (S.view === 'vTriage') { tRep = null; goBack(); }
+        else if (S.view === 'vMap') showRepSheet(j.report.id);
+      }).catch(function (e) { toast('Not saved: ' + e.message, 5000); log('Triage failed: ' + e.message); })
+        .then(function () { triage.busy = false; if (S.view === 'vTriage') updateTriage(); });
     }
   })();
   </script>
