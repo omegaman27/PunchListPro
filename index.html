@@ -219,8 +219,10 @@
 
     // ================= state =================
     var params = new URLSearchParams(location.search);
-    var KEY = (params.get('k') || store.get('plp_key') || '').trim();
-    if (params.get('k')) store.set('plp_key', KEY);
+    // Pull the access code out of the address even if extra text got attached to it
+    var keyMatch = String(location.href).match(/[ECD]-[0-9a-fA-F]{40}/);
+    var KEY = keyMatch ? keyMatch[0] : (store.get('plp_key') || '').trim();
+    if (keyMatch) store.set('plp_key', KEY);
     var S = { role: null, project: null, me: null, contractors: [], categories: [], items: [], filter: 'open', view: null };
     var photo = null;           // {base64}
     var fixes = [];             // recent GPS readings {lat,lng,acc,t}
@@ -232,6 +234,8 @@
 
     // ================= boot =================
     log('Device: ' + navigator.userAgent);
+    log('Link code used: ' + (KEY ? KEY.slice(0, 2) + '...' + KEY.slice(-6) + ' (' + KEY.length + ' chars)' : 'none') +
+        ' | from ' + (keyMatch ? 'this link' : 'saved on phone') + ' | address ends: ...' + String(location.href).slice(-12));
     $('name').value = store.get('plp_name') || '';
     $('name').addEventListener('input', function () { store.set('plp_name', $('name').value.trim()); updateSave(); });
 
