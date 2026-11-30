@@ -6,20 +6,22 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1f2937">
   <title>Punch List Pro</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
     :root { --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --bg:#f3f4f6; --card:#fff; --brand:#f59e0b; --dark:#1f2937;
-            --good:#16a34a; --warn:#d97706; --bad:#dc2626; }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+            --good:#16a34a; --warn:#eab308; --bad:#dc2626; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
     body { margin:0; font-family:-apple-system, Roboto, Arial, sans-serif; background:var(--bg); color:var(--ink); }
-    header { background:var(--dark); color:#fff; padding:12px 16px calc(10px) 16px; padding-top:calc(12px + env(safe-area-inset-top)); position:sticky; top:0; z-index:5; }
+    header { background:var(--dark); color:#fff; padding:12px 16px 10px; padding-top:calc(12px + env(safe-area-inset-top)); }
     header .t { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     header h1 { margin:0; font-size:17px; }
     header .sub { font-size:12px; color:#d1d5db; margin-top:2px; }
     .chip { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.02em; }
     .role { background:var(--brand); color:#111827; text-transform:uppercase; }
-    nav { display:flex; background:#111827; }
+    nav { display:flex; background:#111827; position:sticky; top:0; z-index:1000; }
     nav button { flex:1; padding:12px 0; background:none; border:0; color:#9ca3af; font-size:14px; font-weight:600; border-bottom:3px solid transparent; }
     nav button.on { color:#fff; border-bottom-color:var(--brand); }
+    nav .cnt { display:inline-block; min-width:18px; padding:1px 5px; margin-left:4px; border-radius:999px; background:var(--bad); color:#fff; font-size:11px; }
     main { padding:12px; max-width:620px; margin:0 auto; padding-bottom:40px; }
     .card { background:var(--card); border-radius:12px; padding:14px; margin-bottom:12px; box-shadow:0 1px 2px rgba(0,0,0,.08); }
     .card h2 { margin:0 0 10px; font-size:15px; }
@@ -30,8 +32,10 @@
     .btn { width:100%; padding:14px; font-size:16px; font-weight:700; border:0; border-radius:10px; cursor:pointer; }
     .btn.primary { background:var(--brand); color:#111827; }
     .btn.go { background:var(--good); color:#fff; }
+    .btn.no { background:var(--bad); color:#fff; }
     .btn.light { background:#e5e7eb; color:var(--ink); }
     .btn:disabled { opacity:.4; }
+    .two { display:flex; gap:10px; } .two > * { flex:1; }
     .small { font-size:12px; color:var(--muted); }
     .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
     .badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:12px; font-weight:700; }
@@ -39,14 +43,14 @@
     .b-gray { background:#e5e7eb; color:#374151; } .b-blue { background:#dbeafe; color:#1e40af; }
     .filebtn { position:relative; overflow:hidden; }
     .filebtn input { position:absolute; inset:0; opacity:0; font-size:100px; cursor:pointer; }
-    #prev { width:100%; border-radius:10px; margin-top:10px; display:none; }
+    .prev { width:100%; border-radius:10px; margin-top:10px; display:none; }
     .toggle { display:flex; align-items:center; justify-content:space-between; padding:12px; border:1px solid var(--line); border-radius:10px; margin-top:12px; }
     .toggle input { width:24px; height:24px; }
     .quick { display:flex; gap:8px; margin-top:8px; }
     .quick button { flex:1; padding:10px; border-radius:8px; border:1px solid #d1d5db; background:#fff; font-weight:600; font-size:14px; }
     .swatch { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:6px; }
     .filters { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:10px; }
-    .filters button { white-space:nowrap; padding:8px 12px; border-radius:999px; border:1px solid #d1d5db; background:#fff; font-size:13px; font-weight:600; }
+    .filters button { white-space:nowrap; padding:8px 12px; border-radius:999px; border:1px solid #d1d5db; background:#fff; font-size:13px; font-weight:600; color:var(--ink); }
     .filters button.on { background:var(--dark); color:#fff; border-color:var(--dark); }
     .item { display:flex; background:#fff; border-radius:12px; margin-bottom:10px; box-shadow:0 1px 2px rgba(0,0,0,.08); overflow:hidden; }
     .item .bar { width:7px; flex:none; }
@@ -54,15 +58,33 @@
     .item h3 { margin:0; font-size:15px; }
     .item p { margin:6px 0 0; font-size:14px; }
     .item .meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-    .item .acts { display:flex; gap:8px; margin-top:10px; }
-    .item .acts a, .item .acts button { flex:1; text-align:center; padding:9px; border-radius:8px; background:#f3f4f6; color:var(--ink); font-size:13px; font-weight:600; text-decoration:none; border:0; }
-    .item img { width:100%; border-radius:8px; margin-top:10px; }
+    .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .acts a, .acts button { flex:1 1 30%; text-align:center; padding:9px 6px; border-radius:8px; background:#f3f4f6; color:var(--ink); font-size:13px; font-weight:600; text-decoration:none; border:0; }
+    .acts .main { flex-basis:100%; background:var(--brand); color:#111827; font-size:15px; padding:12px; }
+    .item img, .photos img { width:100%; border-radius:8px; margin-top:10px; }
+    .photos { display:flex; gap:8px; } .photos > div { flex:1; min-width:0; } .photos .cap { font-size:12px; font-weight:700; margin-top:8px; }
     .empty { text-align:center; color:var(--muted); padding:30px 10px; }
-    #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111827; color:#fff; padding:12px 18px; border-radius:10px; font-weight:600; display:none; z-index:20; max-width:90%; text-align:center; }
+    #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111827; color:#fff; padding:12px 18px; border-radius:10px; font-weight:600; display:none; z-index:3000; max-width:90%; text-align:center; }
     #err { display:none; background:#fee2e2; color:#991b1b; padding:12px; border-radius:10px; margin-bottom:12px; font-size:14px; }
     .center { text-align:center; padding:40px 10px; }
+    .back { background:none; border:0; color:#2563eb; font-size:15px; font-weight:600; padding:4px 0 10px; }
     details { margin-top:10px; } summary { font-size:13px; color:var(--muted); }
     #log { font-family:ui-monospace, Menlo, monospace; font-size:11px; white-space:pre-wrap; color:#374151; max-height:160px; overflow:auto; }
+    /* map */
+    #map { height:58vh; border-radius:12px; overflow:hidden; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+    .maptools { display:flex; gap:8px; margin-bottom:8px; }
+    .maptools button { flex:1; padding:9px; border-radius:8px; border:1px solid #d1d5db; background:#fff; font-size:13px; font-weight:600; color:var(--ink); }
+    .maptools button.on { background:var(--dark); color:#fff; }
+    .legend { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:#374151; margin-top:8px; }
+    .legend span { display:inline-flex; align-items:center; gap:5px; }
+    .lg { width:14px; height:14px; border-radius:50%; display:inline-block; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.2); }
+    .pin { border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:11px; color:#fff;
+           box-shadow:0 1px 4px rgba(0,0,0,.45); position:relative; font-family:-apple-system, Roboto, Arial, sans-serif; }
+    .pin .hp { position:absolute; top:-5px; right:-5px; width:14px; height:14px; border-radius:50%; background:#dc2626; color:#fff; font-size:10px;
+               line-height:14px; text-align:center; border:2px solid #fff; }
+    .pin.overdue::after { content:''; position:absolute; inset:-7px; border-radius:50%; border:3px solid #dc2626; animation:pulse 1.4s ease-out infinite; }
+    @keyframes pulse { 0% { transform:scale(.8); opacity:1; } 100% { transform:scale(1.5); opacity:0; } }
+    #sheet { margin-top:10px; }
   </style>
 </head>
 <body>
@@ -79,14 +101,12 @@
 
   <main>
     <div id="err"></div>
-
     <div id="loading" class="center small">Loading your project&hellip;</div>
 
-    <!-- Name -->
     <div class="card" id="nameCard" style="display:none">
       <h2>Your name</h2>
       <input type="text" id="name" placeholder="First name and last initial" autocomplete="name">
-      <div class="small" style="margin-top:6px">Saved with every item you create or complete. Remembered on this phone.</div>
+      <div class="small" style="margin-top:6px">Saved with everything you create, complete or review. Remembered on this phone.</div>
     </div>
 
     <!-- ========== NEW ITEM (engineer) ========== -->
@@ -97,33 +117,27 @@
           <button class="btn primary" type="button" id="photoBtn">Take photo</button>
           <input type="file" id="photo" accept="image/*" capture="environment">
         </div>
-        <img id="prev" alt="Photo preview">
+        <img id="prev" class="prev" alt="Photo preview">
       </div>
-
       <div class="card">
-        <div class="row"><h2 style="margin:0">2. Location</h2><span id="gpsBadge" class="badge b-gray">Waiting&hellip;</span></div>
-        <div class="small" id="gpsText" style="margin-top:6px">Allow location when your phone asks. Stand where the problem is.</div>
-        <button class="btn light" id="gpsRetry" style="margin-top:10px;display:none">Try location again</button>
+        <div class="row"><h2 style="margin:0">2. Location</h2><span class="badge b-gray gpsBadge">Waiting&hellip;</span></div>
+        <div class="small gpsText" style="margin-top:6px">Allow location when your phone asks. Stand where the problem is.</div>
+        <button class="btn light gpsRetry" style="margin-top:10px;display:none">Try location again</button>
       </div>
-
       <div class="card">
         <h2>3. Details</h2>
         <label for="cat">Category <span class="req">*</span></label>
         <select id="cat"></select>
         <div class="small" id="catEx" style="margin-top:4px"></div>
-
         <label for="con">Responsible contractor <span class="req">*</span></label>
         <div class="row" style="gap:10px">
           <span class="swatch" id="conSwatch" style="width:18px;height:18px;margin:0"></span>
           <select id="con" style="flex:1"></select>
         </div>
-
         <label for="desc">What needs to be fixed <span class="req">*</span></label>
         <textarea id="desc" placeholder="e.g., Curb cracked across full width, replace 6 ft section"></textarea>
-
         <label for="locNote">Location note <span class="small">(optional)</span></label>
         <input type="text" id="locNote" placeholder="e.g., NW corner Wilmot &amp; 3rd, Sta 12+50">
-
         <div class="toggle">
           <div><b>High priority</b><div class="small" id="hpNote">Shows first and gets a larger map marker</div></div>
           <input type="checkbox" id="hp">
@@ -133,28 +147,83 @@
           <button type="button" data-d="7">Due in 7 days</button>
           <button type="button" data-d="0">No date</button>
         </div>
-
         <label for="due">Due date <span class="small">(optional)</span></label>
         <input type="date" id="due">
         <div class="small" id="dueNote" style="margin-top:4px"></div>
       </div>
-
       <button class="btn go" id="saveBtn" disabled>Save punch item</button>
       <div class="small" id="saveHint" style="text-align:center;margin-top:8px"></div>
     </section>
 
-    <!-- ========== ITEMS (all roles) ========== -->
+    <!-- ========== ITEMS ========== -->
     <section id="vItems" style="display:none">
       <div class="card" id="summary"></div>
       <div class="filters" id="filters"></div>
       <div id="list"></div>
     </section>
 
-    <!-- ========== MAP placeholder (Part B) ========== -->
+    <!-- ========== TO CHECK (engineer) ========== -->
+    <section id="vCheck" style="display:none">
+      <div class="card small" id="checkHead"></div>
+      <div id="checkList"></div>
+    </section>
+
+    <!-- ========== MAP ========== -->
     <section id="vMap" style="display:none">
-      <div class="card center">
-        <h2>Map view is coming in Part B</h2>
-        <div class="small">For now, use the <b>Directions</b> button on each item to walk straight to it.</div>
+      <div class="maptools">
+        <button id="mMe">Center on me</button>
+        <button id="mAll">Show all</button>
+        <button id="mDone">Show approved</button>
+      </div>
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+      <div id="sheet"></div>
+    </section>
+
+    <!-- ========== COMPLETE (contractor) ========== -->
+    <section id="vComplete" style="display:none">
+      <button class="back" data-act="back">&larr; Back</button>
+      <div class="card" id="cInfo"></div>
+      <div class="card">
+        <h2>After photo <span class="small">(required)</span></h2>
+        <div class="filebtn">
+          <button class="btn primary" type="button" id="aPhotoBtn">Take after photo</button>
+          <input type="file" id="aPhoto" accept="image/*" capture="environment">
+        </div>
+        <img id="aPrev" class="prev" alt="After photo preview">
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0">Your location</h2><span class="badge b-gray gpsBadge">Waiting&hellip;</span></div>
+        <div class="small gpsText" style="margin-top:6px">Getting your location&hellip;</div>
+        <div class="small" id="cDist" style="margin-top:6px"></div>
+        <button class="btn light gpsRetry" style="margin-top:10px;display:none">Try location again</button>
+      </div>
+      <div class="card">
+        <label for="cNotes" style="margin-top:0">Notes for the engineer <span class="small">(optional)</span></label>
+        <textarea id="cNotes" placeholder="e.g., Replaced 6 ft of curb, joint sealed"></textarea>
+      </div>
+      <button class="btn go" id="cSave" disabled>Mark complete</button>
+      <div class="small" id="cHint" style="text-align:center;margin-top:8px"></div>
+    </section>
+
+    <!-- ========== REVIEW (engineer) ========== -->
+    <section id="vReview" style="display:none">
+      <button class="back" data-act="back">&larr; Back</button>
+      <div class="card" id="rInfo"></div>
+      <div class="card">
+        <div class="photos">
+          <div><div class="cap">Before</div><div id="rBefore" class="small">Loading&hellip;</div></div>
+          <div><div class="cap">After</div><div id="rAfter" class="small">Loading&hellip;</div></div>
+        </div>
+      </div>
+      <div class="two">
+        <button class="btn go" id="rApprove">Approve</button>
+        <button class="btn no" id="rRejectOpen">Reject</button>
+      </div>
+      <div class="card" id="rRejectBox" style="display:none;margin-top:12px">
+        <label for="rReason" style="margin-top:0">Why is it rejected? <span class="req">*</span></label>
+        <textarea id="rReason" placeholder="e.g., Joint not sealed, sod not staked"></textarea>
+        <button class="btn no" id="rReject" style="margin-top:10px" disabled>Send back to contractor</button>
       </div>
     </section>
 
@@ -166,6 +235,7 @@
 
   <div id="toast"></div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="config.js"></script>
   <script>
   (function () {
@@ -173,6 +243,7 @@
 
     // ================= helpers =================
     var $ = function (id) { return document.getElementById(id); };
+    var each = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); };
     function esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -185,11 +256,37 @@
       get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
       set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
     };
-    function todayYmd() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-    function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-    function daysUntil(ymd) { if (!ymd) return null; var a = new Date(todayYmd() + 'T00:00:00'), b = new Date(ymd + 'T00:00:00'); return Math.round((b - a) / 864e5); }
-    function fmtDate(ymd) { if (!ymd) return ''; var d = new Date(ymd + 'T00:00:00'); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+    function ymdOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function todayYmd() { return ymdOf(new Date()); }
+    function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return ymdOf(d); }
+    function daysUntil(ymd) { if (!ymd) return null; return Math.round((new Date(ymd + 'T00:00:00') - new Date(todayYmd() + 'T00:00:00')) / 864e5); }
+    function fmtDate(ymd) { if (!ymd) return ''; return new Date(ymd + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
     function fmtWhen(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
+    function distM(a, b, c, d) {
+      var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
+      var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2);
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+    function fmtDist(m) {
+      if (m == null) return '';
+      var ft = m * 3.28084;
+      if (ft < 1000) return Math.round(ft) + ' ft';
+      return (m / 1609.34).toFixed(m < 16093 ? 1 : 0) + ' mi';
+    }
+    function resizePhoto(file, cb) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var MAX = 1600, s = Math.min(1, MAX / Math.max(img.width, img.height));
+        var cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        var dataUrl = cv.toDataURL('image/jpeg', 0.8);
+        URL.revokeObjectURL(url);
+        log('Photo ' + cv.width + 'x' + cv.height + ', ~' + Math.round(dataUrl.length * 0.75 / 1024) + ' KB');
+        cb(dataUrl);
+      };
+      img.onerror = function () { toast('Could not read that photo'); };
+      img.src = url;
+    }
 
     // ================= API =================
     function apiUrl() {
@@ -218,26 +315,29 @@
     }
 
     // ================= state =================
-    var params = new URLSearchParams(location.search);
-    // Pull the access code out of the address even if extra text got attached to it
     var keyMatch = String(location.href).match(/[ECD]-[0-9a-fA-F]{40}/);
     var KEY = keyMatch ? keyMatch[0] : (store.get('plp_key') || '').trim();
     if (keyMatch) store.set('plp_key', KEY);
-    var S = { role: null, project: null, me: null, contractors: [], categories: [], items: [], filter: 'open', view: null };
-    var photo = null;           // {base64}
-    var fixes = [];             // recent GPS readings {lat,lng,acc,t}
-    var watchId = null;
+    var S = { role: null, project: null, me: null, contractors: [], categories: [], items: [], filter: 'open', view: null, prevView: null, showApproved: false };
+    var photo = null, aPhoto = null, cItem = null, rItem = null;
+    var fixes = [], watchId = null;
 
     function conById(id) { for (var i = 0; i < S.contractors.length; i++) if (S.contractors[i].id === id) return S.contractors[i]; return null; }
     function catByName(n) { for (var i = 0; i < S.categories.length; i++) if (S.categories[i].name === n) return S.categories[i]; return null; }
+    function itemById(id) { for (var i = 0; i < S.items.length; i++) if (S.items[i].id === id) return S.items[i]; return null; }
+    function upsertItem(it) { for (var i = 0; i < S.items.length; i++) if (S.items[i].id === it.id) { S.items[i] = it; return; } S.items.push(it); }
     function effectiveDue(it) { return it.dueDate || (S.project && S.project.deadline) || ''; }
+    function isOpenish(it) { return it.status === 'Open' || it.status === 'Rejected'; }
+    function isOverdue(it) { var d = effectiveDue(it); return it.status !== 'Approved' && it.status !== 'Completed' && d && daysUntil(d) < 0; }
+    function myName() { return $('name').value.trim(); }
+    function distTo(it) { var f = currentFix(); return f && it.lat != null ? distM(f.lat, f.lng, it.lat, it.lng) : null; }
 
     // ================= boot =================
     log('Device: ' + navigator.userAgent);
     log('Link code used: ' + (KEY ? KEY.slice(0, 2) + '...' + KEY.slice(-6) + ' (' + KEY.length + ' chars)' : 'none') +
-        ' | from ' + (keyMatch ? 'this link' : 'saved on phone') + ' | address ends: ...' + String(location.href).slice(-12));
+        ' | from ' + (keyMatch ? 'this link' : 'saved on phone'));
     $('name').value = store.get('plp_name') || '';
-    $('name').addEventListener('input', function () { store.set('plp_name', $('name').value.trim()); updateSave(); });
+    $('name').addEventListener('input', function () { store.set('plp_name', myName()); updateSave(); updateComplete(); });
 
     if (!KEY) {
       $('loading').innerHTML = '<b>No access link.</b><br>Open Punch List Pro using the private link your engineer sent you.';
@@ -248,12 +348,15 @@
         log('Signed in as ' + j.role + ' (' + j.label + ')');
         renderShell();
       }).catch(function (e) {
-        $('loading').style.display = 'none';
-        showErr(e.message);
-        $('hSub').textContent = '';
-        $('diag').style.display = 'block';
-        log('Bootstrap failed: ' + e.message);
+        $('loading').style.display = 'none'; showErr(e.message); $('hSub').textContent = '';
+        $('diag').style.display = 'block'; log('Bootstrap failed: ' + e.message);
       });
+    }
+
+    function tabsFor(role) {
+      if (role === 'engineer') return [['vNew', 'New item'], ['vItems', 'Items'], ['vCheck', 'To check'], ['vMap', 'Map']];
+      if (role === 'contractor') return [['vItems', 'My items'], ['vMap', 'Map']];
+      return [['vItems', 'Items'], ['vMap', 'Map']];
     }
 
     function renderShell() {
@@ -264,86 +367,322 @@
       if (S.project.deadline) sub += ' · Punch list due ' + fmtDate(S.project.deadline);
       $('hSub').textContent = sub;
       $('hRole').textContent = S.role; $('hRole').style.display = 'inline-block';
-      if (S.role !== 'dashboard') $('nameCard').style.display = $('name').value ? 'none' : 'block';
-
-      var tabs = S.role === 'engineer'
-        ? [['vNew', 'New item'], ['vItems', 'Items'], ['vMap', 'Map']]
-        : [['vItems', 'My items'], ['vMap', 'Map']];
-      if (S.role === 'dashboard') tabs = [['vItems', 'Items']];
+      if (S.role !== 'dashboard' && !myName()) $('nameCard').style.display = 'block';
+      var tabs = tabsFor(S.role);
       $('nav').innerHTML = tabs.map(function (t) { return '<button data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('');
       $('nav').style.display = 'flex';
-      Array.prototype.forEach.call($('nav').children, function (b) { b.onclick = function () { show(b.getAttribute('data-v')); }; });
-
-      if (S.role === 'engineer') setupForm();
-      renderItems();
-      show(tabs[0][0]);
+      each('#nav button', function (b) { b.onclick = function () { show(b.getAttribute('data-v')); }; });
+      if (S.role === 'engineer') { setupForm(); setupReview(); }
+      if (S.role === 'contractor') setupComplete();
+      setupMapTools();
+      if (S.role !== 'dashboard') startGps();
+      renderAll();
+      show(S.role === 'contractor' ? 'vMap' : tabs[0][0]);
     }
 
     function show(v) {
+      if (S.view && S.view !== 'vComplete' && S.view !== 'vReview') S.prevView = S.view;
       S.view = v;
-      ['vNew', 'vItems', 'vMap'].forEach(function (id) { $(id).style.display = id === v ? 'block' : 'none'; });
-      Array.prototype.forEach.call($('nav').children, function (b) { b.className = b.getAttribute('data-v') === v ? 'on' : ''; });
-      if (v === 'vNew') startGps(); else stopGps();
-      if (v === 'vItems') refreshItems();
+      ['vNew', 'vItems', 'vCheck', 'vMap', 'vComplete', 'vReview'].forEach(function (id) { $(id).style.display = id === v ? 'block' : 'none'; });
+      each('#nav button', function (b) { b.className = b.getAttribute('data-v') === v ? 'on' : ''; });
+      if (v === 'vItems' || v === 'vCheck' || v === 'vMap') refreshItems();
+      if (v === 'vMap') showMap();
       window.scrollTo(0, 0);
     }
+    function goBack() { show(S.prevView || tabsFor(S.role)[0][0]); }
 
-    // ================= GPS =================
+    function renderAll() {
+      renderItems();
+      if (S.role === 'engineer') renderCheck();
+      if (map) renderMap();
+      var n = S.items.filter(function (it) { return it.status === 'Completed'; }).length;
+      each('#nav button[data-v=vCheck]', function (b) { b.innerHTML = 'To check' + (n ? '<span class="cnt">' + n + '</span>' : ''); });
+    }
+
+    function refreshItems() {
+      api('listItems').then(function (j) { S.items = j.items; renderAll(); })
+        .catch(function (e) { log('Refresh failed: ' + e.message); });
+    }
+
+    // ================= GPS (one watcher for the whole app) =================
     function startGps() {
-      if (watchId !== null) return;
+      if (watchId !== null || S.role === 'dashboard') return;
       if (!('geolocation' in navigator)) { setGps('bad', 'No GPS', 'This browser cannot share location.'); return; }
       setGps('gray', 'Searching…', 'Getting your location…');
       watchId = navigator.geolocation.watchPosition(function (p) {
         fixes.push({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() });
         if (fixes.length > 40) fixes.shift();
-        renderGps(); updateSave();
+        renderGps(); updateSave(); updateComplete(); drawMe();
       }, function (err) {
         var why = { 1: 'Location blocked', 2: 'No GPS signal', 3: 'GPS timed out' }[err.code] || 'GPS error';
         setGps('bad', why, err.code === 1
-          ? 'Turn on location for Safari: Settings > Privacy & Security > Location Services > Safari Websites.'
+          ? 'Turn on location for this browser in your phone settings, then tap Try again.'
           : 'Move to open sky and tap Try again.');
-        $('gpsRetry').style.display = 'block';
+        each('.gpsRetry', function (b) { b.style.display = 'block'; });
         log('GPS error ' + err.code + ': ' + err.message);
         stopGps();
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     }
     function stopGps() { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
-    $('gpsRetry').onclick = function () { $('gpsRetry').style.display = 'none'; startGps(); };
+    each('.gpsRetry', function (b) { b.onclick = function () { each('.gpsRetry', function (x) { x.style.display = 'none'; }); startGps(); }; });
+    document.addEventListener('visibilitychange', function () {
+      if (!S.role) return;
+      if (document.hidden) stopGps(); else startGps();
+    });
 
-    // Best reading from the last 15 seconds (so walking to the next item doesn't reuse an old spot)
+    // Best reading from the last 15 seconds, so walking somewhere new never reuses an old spot
     function currentFix() {
       var now = Date.now(), best = null;
-      for (var i = 0; i < fixes.length; i++) {
-        var f = fixes[i];
-        if (now - f.t <= 15000 && (!best || f.acc < best.acc)) best = f;
-      }
+      for (var i = 0; i < fixes.length; i++) { var f = fixes[i]; if (now - f.t <= 15000 && (!best || f.acc < best.acc)) best = f; }
       return best || (fixes.length ? fixes[fixes.length - 1] : null);
     }
     function renderGps() {
       var f = currentFix(); if (!f) return;
       var a = Math.round(f.acc);
       if (a <= 10) setGps('good', '±' + a + ' m', 'Good fix. ' + f.lat.toFixed(6) + ', ' + f.lng.toFixed(6));
-      else if (a <= 25) setGps('ok', '±' + a + ' m', 'Fair. Wait a few seconds for a better fix, or add a location note.');
+      else if (a <= 25) setGps('ok', '±' + a + ' m', 'Fair. Wait a few seconds for a better fix, or add a note.');
       else setGps('bad', '±' + a + ' m', 'Poor fix. Step away from buildings and equipment and wait a moment.');
+      if (cItem && S.view === 'vComplete') {
+        var d = distTo(cItem);
+        $('cDist').innerHTML = d == null ? '' : 'You are <b>' + fmtDist(d) + '</b> from the original pin.' + (d > 50 ? ' Make sure you are at the right spot.' : '');
+      }
     }
-    function setGps(kind, badge, text) { $('gpsBadge').className = 'badge b-' + kind; $('gpsBadge').textContent = badge; $('gpsText').textContent = text; }
-    setInterval(function () { if (S.view === 'vNew') renderGps(); }, 3000);
+    function setGps(kind, badge, text) {
+      each('.gpsBadge', function (b) { b.className = 'badge gpsBadge b-' + kind; b.textContent = badge; });
+      each('.gpsText', function (t) { t.textContent = text; });
+    }
+    setInterval(function () { if (S.view === 'vNew' || S.view === 'vComplete') renderGps(); }, 3000);
 
-    // ================= NEW ITEM FORM =================
+    // ================= item cards (shared by list, map and To check) =================
+    function statusBadge(s) {
+      var map = { 'Open': 'b-bad', 'Completed': 'b-ok', 'Approved': 'b-good', 'Rejected': 'b-bad' };
+      var word = s === 'Completed' ? 'Awaiting check' : (s === 'Rejected' ? 'Rejected - redo' : s);
+      return '<span class="badge ' + (map[s] || 'b-gray') + '">' + esc(word) + '</span>';
+    }
+    function dueBadge(it) {
+      if (it.status === 'Approved' || it.status === 'Completed') return '';
+      var d = effectiveDue(it); if (!d) return '';
+      var n = daysUntil(d);
+      if (n < 0) return '<span class="badge b-bad">Overdue ' + (-n) + 'd</span>';
+      if (n === 0) return '<span class="badge b-ok">Due today</span>';
+      if (n <= 3) return '<span class="badge b-ok">Due ' + fmtDate(d) + '</span>';
+      return '<span class="badge b-gray">Due ' + fmtDate(d) + (it.dueDate ? '' : ' (project)') + '</span>';
+    }
+    function cardHtml(it, ctx) {
+      var c = conById(it.contractorId) || { company: 'Unknown', color: '#9ca3af' };
+      var dir = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + it.lat + ',' + it.lng;
+      var d = distTo(it);
+      var main = '';
+      if (S.role === 'contractor' && isOpenish(it)) main = '<button class="main" data-act="complete" data-id="' + esc(it.id) + '">Mark complete</button>';
+      if (S.role === 'engineer' && it.status === 'Completed') main = '<button class="main" data-act="review" data-id="' + esc(it.id) + '">Review</button>';
+      return '<div class="item"><div class="bar" style="background:' + esc(c.color) + '"></div><div class="body">' +
+        '<div class="row"><h3>#' + it.no + ' · ' + esc(it.category) + '</h3>' + (it.highPriority ? '<span class="badge b-bad">HIGH</span>' : '') + '</div>' +
+        '<p>' + esc(it.description) + '</p>' +
+        (it.locationNote ? '<p class="small">Location: ' + esc(it.locationNote) + '</p>' : '') +
+        '<div class="meta">' + statusBadge(it.status) + dueBadge(it) +
+        '<span class="badge b-blue"><span class="swatch" style="background:' + esc(c.color) + '"></span>' + esc(c.company) + '</span>' +
+        (d != null ? '<span class="badge b-gray">' + fmtDist(d) + ' away</span>' : '') + '</div>' +
+        (it.status === 'Rejected' && it.rejectReason ? '<p style="color:#991b1b;font-size:14px"><b>Rejected:</b> ' + esc(it.rejectReason) + '</p>' : '') +
+        (it.completedBy && it.status !== 'Open' ? '<p class="small">Completed by ' + esc(it.completedBy) + ' · ' + fmtWhen(it.completedAt) + (it.doneNotes ? ' · "' + esc(it.doneNotes) + '"' : '') + '</p>' : '') +
+        (it.status === 'Approved' && it.reviewedBy ? '<p class="small">Approved by ' + esc(it.reviewedBy) + ' · ' + fmtWhen(it.reviewedAt) + '</p>' : '') +
+        '<div class="small" style="margin-top:8px">' + esc(it.id) + ' · created by ' + esc(it.createdBy) + ' · ' + fmtWhen(it.createdAt) +
+        (it.accuracy != null ? ' · GPS ±' + Math.round(it.accuracy) + ' m' : '') + '</div>' +
+        '<div class="acts">' + main +
+        '<button data-act="photo" data-file="' + esc(it.beforePhotoId) + '" data-box="' + ctx + '-b-' + esc(it.id) + '">Before photo</button>' +
+        (it.afterPhotoId ? '<button data-act="photo" data-file="' + esc(it.afterPhotoId) + '" data-box="' + ctx + '-a-' + esc(it.id) + '">After photo</button>' : '') +
+        (ctx !== 'map' ? '<button data-act="onmap" data-id="' + esc(it.id) + '">On map</button>' : '') +
+        '<a href="' + dir + '" target="_blank" rel="noopener">Directions</a></div>' +
+        '<div id="' + ctx + '-b-' + esc(it.id) + '"></div><div id="' + ctx + '-a-' + esc(it.id) + '"></div>' +
+        '</div></div>';
+    }
+
+    // one click handler for every card button
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]'); if (!b) return;
+      var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
+      if (act === 'photo') togglePhoto(b.getAttribute('data-file'), b.getAttribute('data-box'), b);
+      else if (act === 'onmap') { show('vMap'); setTimeout(function () { focusItem(id); }, 150); }
+      else if (act === 'complete') openComplete(id);
+      else if (act === 'review') openReview(id);
+      else if (act === 'back') goBack();
+    });
+
+    var photoCache = {};
+    function fetchPhoto(fileId) {
+      if (photoCache[fileId]) return Promise.resolve(photoCache[fileId]);
+      return api('getPhoto', { fileId: fileId }).then(function (j) { return (photoCache[fileId] = 'data:' + j.mime + ';base64,' + j.base64); });
+    }
+    function togglePhoto(fileId, boxId, btn) {
+      var box = $(boxId); if (!box) return;
+      var label = btn.textContent.replace(/^Hide /, '').replace(/^Loading…$/, btn.getAttribute('data-label') || 'Photo');
+      btn.setAttribute('data-label', label);
+      if (box.innerHTML) { box.innerHTML = ''; btn.textContent = label; return; }
+      btn.textContent = 'Loading…';
+      fetchPhoto(fileId).then(function (src) { box.innerHTML = '<img src="' + src + '" alt="' + esc(label) + '">'; btn.textContent = 'Hide ' + label; })
+        .catch(function (e) { btn.textContent = label; toast('Photo failed: ' + e.message, 4000); });
+    }
+
+    // ================= ITEMS LIST =================
+    var FILTERS = [
+      ['open', 'Open', isOpenish],
+      ['high', 'High priority', function (it) { return it.highPriority && it.status !== 'Approved'; }],
+      ['overdue', 'Overdue', isOverdue],
+      ['check', 'Awaiting check', function (it) { return it.status === 'Completed'; }],
+      ['done', 'Approved', function (it) { return it.status === 'Approved'; }],
+      ['all', 'All', function () { return true; }]
+    ];
+    function sortItems(arr) {
+      return arr.sort(function (a, b) {
+        if (a.highPriority !== b.highPriority) return a.highPriority ? -1 : 1;
+        var da = distTo(a), db = distTo(b);
+        if (S.role === 'contractor' && da != null && db != null) return da - db;   // crews: nearest first
+        var ea = effectiveDue(a) || '9999', eb = effectiveDue(b) || '9999';
+        if (ea !== eb) return ea < eb ? -1 : 1;
+        return a.no - b.no;
+      });
+    }
+    function renderItems() {
+      var items = S.items.slice();
+      var open = items.filter(isOpenish).length, over = items.filter(isOverdue).length;
+      var hi = items.filter(function (it) { return it.highPriority && isOpenish(it); }).length;
+      var chk = items.filter(function (it) { return it.status === 'Completed'; }).length;
+      var ok = items.filter(function (it) { return it.status === 'Approved'; }).length;
+      var dl = S.project.deadline ? daysUntil(S.project.deadline) : null;
+      $('summary').innerHTML =
+        '<div class="row"><b>' + open + ' open · ' + chk + ' awaiting check · ' + ok + ' approved</b></div>' +
+        '<div style="margin-top:6px">' + (hi ? '<span class="badge b-bad">' + hi + ' high priority</span> ' : '') + (over ? '<span class="badge b-bad">' + over + ' overdue</span>' : '') + '</div>' +
+        (dl !== null ? '<div class="small" style="margin-top:6px">' + (dl >= 0 ? 'Punch list due in ' + dl + ' day' + (dl === 1 ? '' : 's') : 'Punch list deadline passed ' + (-dl) + ' days ago') +
+        ' (' + fmtDate(S.project.deadline) + ') · ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' total</div>' : '');
+      $('filters').innerHTML = FILTERS.map(function (f) {
+        return '<button data-f="' + f[0] + '" class="' + (S.filter === f[0] ? 'on' : '') + '">' + f[1] + ' (' + items.filter(f[2]).length + ')</button>';
+      }).join('');
+      each('#filters button', function (b) { b.onclick = function () { S.filter = b.getAttribute('data-f'); renderItems(); }; });
+      var fn = FILTERS.filter(function (f) { return f[0] === S.filter; })[0][2];
+      var shown = sortItems(items.filter(fn));
+      $('list').innerHTML = shown.length ? shown.map(function (it) { return cardHtml(it, 'list'); }).join('') :
+        '<div class="empty">' + (items.length ? 'Nothing in this filter.' :
+        (S.role === 'engineer' ? 'No punch items yet. Tap <b>New item</b> to create the first one.' : 'No punch items assigned to you yet.')) + '</div>';
+    }
+
+    // ================= TO CHECK (engineer) =================
+    function renderCheck() {
+      var arr = S.items.filter(function (it) { return it.status === 'Completed'; });
+      var f = currentFix();
+      arr.sort(function (a, b) {
+        if (f) return distM(f.lat, f.lng, a.lat, a.lng) - distM(f.lat, f.lng, b.lat, b.lng);
+        return (a.completedAt || '') < (b.completedAt || '') ? -1 : 1;
+      });
+      $('checkHead').innerHTML = arr.length
+        ? '<b>' + arr.length + ' item' + (arr.length === 1 ? '' : 's') + ' completed and waiting for your check.</b> ' + (f ? 'Nearest first.' : 'Oldest first.')
+        : 'Nothing waiting for a check right now.';
+      $('checkList').innerHTML = arr.map(function (it) { return cardHtml(it, 'chk'); }).join('');
+    }
+
+    // ================= MAP =================
+    var map = null, layer = null, meDot = null, meRing = null, markers = {}, fitted = false;
+    function showMap() {
+      if (typeof L === 'undefined') { $('map').innerHTML = '<div class="center small">Map could not load. Check your connection.</div>'; return; }
+      if (!map) {
+        map = L.map('map', { zoomControl: true });
+        var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+        var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
+        street.addTo(map);
+        L.control.layers({ 'Street': street, 'Satellite': sat }, null, { position: 'topright' }).addTo(map);
+        layer = L.layerGroup().addTo(map);
+        map.setView([S.project.centerLat || 39.5, S.project.centerLng || -98.35], S.project.centerLat ? 16 : 4);
+        renderLegend();
+      }
+      setTimeout(function () { map.invalidateSize(); renderMap(); drawMe(); if (!fitted) fitAll(); }, 60);
+    }
+    function mapItems() { return S.items.filter(function (it) { return it.lat != null && (S.showApproved || it.status !== 'Approved'); }); }
+    function pinHtml(it) {
+      var size = it.highPriority ? 32 : 24, c = conById(it.contractorId) || { color: '#6b7280' };
+      var st = it.status, bg, border = '#fff', fg = '#fff', label = String(it.no), extra = '';
+      if (S.role === 'engineer') {
+        // color = contractor, style = status
+        if (st === 'Open') { bg = c.color; }
+        else if (st === 'Completed') { bg = '#fff'; border = c.color; fg = '#111827'; extra = 'border-width:4px;'; }
+        else if (st === 'Approved') { bg = c.color; label = '✓'; extra = 'opacity:.55;'; }
+        else { bg = c.color; border = '#dc2626'; label = '✕'; extra = 'border-width:4px;'; }
+      } else {
+        // color = status
+        if (st === 'Open') bg = '#dc2626';
+        else if (st === 'Completed') { bg = '#eab308'; fg = '#111827'; }
+        else if (st === 'Approved') { bg = '#16a34a'; label = '✓'; }
+        else { bg = '#dc2626'; label = '!'; border = '#111827'; extra = 'border-width:3px;'; }
+      }
+      return '<div class="pin' + (isOverdue(it) ? ' overdue' : '') + '" style="width:' + size + 'px;height:' + size + 'px;background:' + bg +
+        ';color:' + fg + ';border:2px solid ' + border + ';' + extra + 'font-size:' + (it.highPriority ? 13 : 11) + 'px">' + esc(label) +
+        (it.highPriority ? '<span class="hp">!</span>' : '') + '</div>';
+    }
+    function renderMap() {
+      if (!map) return;
+      layer.clearLayers(); markers = {};
+      mapItems().forEach(function (it) {
+        var size = it.highPriority ? 32 : 24;
+        var m = L.marker([it.lat, it.lng], {
+          icon: L.divIcon({ className: '', html: pinHtml(it), iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
+          zIndexOffset: it.highPriority ? 1000 : (isOpenish(it) ? 500 : 0)
+        }).addTo(layer);
+        m.on('click', function () { focusItem(it.id, true); });
+        markers[it.id] = m;
+      });
+      if (S.selected) showSheet(S.selected);
+    }
+    function fitAll() {
+      var pts = mapItems().map(function (it) { return [it.lat, it.lng]; });
+      var f = currentFix(); if (f) pts.push([f.lat, f.lng]);
+      if (pts.length === 1) map.setView(pts[0], 18);
+      else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 19 });
+      if (pts.length) fitted = true;
+    }
+    function drawMe() {
+      var f = currentFix(); if (!map || !f) return;
+      if (!meDot) {
+        meRing = L.circle([f.lat, f.lng], { radius: f.acc, color: '#111827', weight: 1, fillOpacity: .08 }).addTo(map);
+        meDot = L.circleMarker([f.lat, f.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#111827', fillOpacity: 1 }).addTo(map);
+      } else { meDot.setLatLng([f.lat, f.lng]); meRing.setLatLng([f.lat, f.lng]).setRadius(f.acc); }
+    }
+    function focusItem(id, fromTap) {
+      var it = itemById(id); if (!it || !map) return;
+      if (it.status === 'Approved' && !S.showApproved) { S.showApproved = true; $('mDone').className = 'on'; renderMap(); }
+      if (!fromTap) map.setView([it.lat, it.lng], Math.max(map.getZoom(), 18));
+      showSheet(id);
+    }
+    function showSheet(id) {
+      var it = itemById(id); S.selected = id;
+      $('sheet').innerHTML = it ? cardHtml(it, 'map') : '';
+      if (it) $('sheet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function setupMapTools() {
+      $('mMe').onclick = function () { var f = currentFix(); if (f && map) map.setView([f.lat, f.lng], 18); else toast('Waiting for your location…'); };
+      $('mAll').onclick = function () { if (map) fitAll(); };
+      $('mDone').onclick = function () { S.showApproved = !S.showApproved; $('mDone').className = S.showApproved ? 'on' : ''; renderMap(); };
+    }
+    function renderLegend() {
+      var h = '<span><span class="lg" style="background:#111827"></span>You</span>';
+      if (S.role === 'engineer') {
+        h += S.contractors.map(function (c) { return '<span><span class="lg" style="background:' + esc(c.color) + '"></span>' + esc(c.company) + '</span>'; }).join('');
+        h += '<span>Solid = open</span><span>Ring = awaiting check</span><span>✓ = approved</span><span>✕ red = rejected</span>';
+      } else {
+        h += '<span><span class="lg" style="background:#dc2626"></span>Open</span><span><span class="lg" style="background:#eab308"></span>Awaiting check</span>' +
+             '<span><span class="lg" style="background:#16a34a"></span>Approved</span><span>! = rejected, redo</span>';
+      }
+      h += '<span>Big dot = high priority</span><span>Pulsing = overdue</span>';
+      $('legend').innerHTML = h;
+    }
+
+    // ================= NEW ITEM (engineer) =================
     function setupForm() {
-      $('cat').innerHTML = '<option value="">Choose a category…</option>' +
-        S.categories.map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('');
+      $('cat').innerHTML = '<option value="">Choose a category…</option>' + S.categories.map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('');
       $('con').innerHTML = '<option value="">Choose a contractor…</option>' +
         S.contractors.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.company) + ' (' + esc(c.role) + ')</option>'; }).join('');
       $('dueNote').textContent = S.project.deadline ? 'Leave blank to use the project deadline (' + fmtDate(S.project.deadline) + ').' : '';
-
       $('cat').onchange = function () {
         var c = catByName($('cat').value);
         $('catEx').textContent = c && c.examples ? 'e.g., ' + c.examples : '';
         if (c) {
-          // suggest the usual contractor for this kind of work
-          var pick = S.contractors.filter(function (x) { return x.role === c.defaultRole; })[0]
-                  || S.contractors.filter(function (x) { return /general|prime/i.test(x.role); })[0];
+          var pick = S.contractors.filter(function (x) { return x.role === c.defaultRole; })[0] || S.contractors.filter(function (x) { return /general|prime/i.test(x.role); })[0];
           if (pick) { $('con').value = pick.id; paintSwatch(); }
           if (c.alwaysHigh) { $('hp').checked = true; $('hp').disabled = true; $('hpNote').textContent = 'Always high priority for ' + c.name; }
           else { $('hp').disabled = false; $('hpNote').textContent = 'Shows first and gets a larger map marker'; }
@@ -353,40 +692,18 @@
       };
       $('con').onchange = function () { paintSwatch(); updateSave(); };
       $('desc').oninput = updateSave;
-      $('hp').onchange = function () {
-        $('quick').style.display = $('hp').checked ? 'flex' : 'none';
-        if ($('hp').checked && !$('due').value) $('due').value = addDays(2);
+      $('hp').onchange = function () { $('quick').style.display = $('hp').checked ? 'flex' : 'none'; if ($('hp').checked && !$('due').value) $('due').value = addDays(2); };
+      each('#quick button', function (b) { b.onclick = function () { var n = Number(b.getAttribute('data-d')); $('due').value = n ? addDays(n) : ''; }; });
+      $('photo').onchange = function (e) {
+        var f = e.target.files && e.target.files[0]; if (!f) return;
+        resizePhoto(f, function (dataUrl) { photo = { base64: dataUrl.split(',')[1] }; $('prev').src = dataUrl; $('prev').style.display = 'block'; $('photoBtn').textContent = 'Retake photo'; updateSave(); });
       };
-      Array.prototype.forEach.call($('quick').children, function (b) {
-        b.onclick = function () { var n = Number(b.getAttribute('data-d')); $('due').value = n ? addDays(n) : ''; };
-      });
-      $('photo').onchange = onPhoto;
       $('saveBtn').onclick = saveItem;
     }
     function paintSwatch() { var c = conById($('con').value); $('conSwatch').style.background = c ? c.color : 'transparent'; }
-
-    function onPhoto(e) {
-      var file = e.target.files && e.target.files[0]; if (!file) return;
-      var url = URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
-        var MAX = 1600, s = Math.min(1, MAX / Math.max(img.width, img.height));
-        var cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        var dataUrl = cv.toDataURL('image/jpeg', 0.8);
-        photo = { base64: dataUrl.split(',')[1] };
-        $('prev').src = dataUrl; $('prev').style.display = 'block';
-        $('photoBtn').textContent = 'Retake photo';
-        URL.revokeObjectURL(url);
-        log('Photo ' + cv.width + 'x' + cv.height + ', ~' + Math.round(photo.base64.length * 0.75 / 1024) + ' KB');
-        updateSave();
-      };
-      img.onerror = function () { toast('Could not read that photo'); };
-      img.src = url;
-    }
-
     function missing() {
       var m = [];
-      if (!$('name').value.trim()) m.push('your name');
+      if (!myName()) m.push('your name');
       if (!photo) m.push('a photo');
       if (!currentFix()) m.push('a location');
       if (!$('cat').value) m.push('a category');
@@ -399,9 +716,8 @@
       var m = missing();
       $('saveBtn').disabled = m.length > 0 || saveItem.busy;
       $('saveHint').textContent = m.length ? 'Still needed: ' + m.join(', ') : '';
-      if (!$('name').value.trim()) $('nameCard').style.display = 'block';
+      if (!myName()) $('nameCard').style.display = 'block';
     }
-
     function saveItem() {
       if (missing().length || saveItem.busy) return;
       var f = currentFix();
@@ -409,20 +725,14 @@
       api('createItem', {
         photoBase64: photo.base64, lat: f.lat, lng: f.lng, accuracy: f.acc,
         category: $('cat').value, contractorId: $('con').value, description: $('desc').value.trim(),
-        locationNote: $('locNote').value.trim(), highPriority: $('hp').checked, dueDate: $('due').value,
-        name: $('name').value.trim()
+        locationNote: $('locNote').value.trim(), highPriority: $('hp').checked, dueDate: $('due').value, name: myName()
       }).then(function (j) {
-        S.items.push(j.item);
+        upsertItem(j.item); renderAll();
         toast('Saved item #' + j.item.no + ' for ' + (conById(j.item.contractorId) || {}).company);
         log('Created ' + j.item.id);
-        resetForm();
-        $('nameCard').style.display = 'none';
-      }).catch(function (e) {
-        toast('Not saved: ' + e.message, 5000);
-        log('Save failed: ' + e.message);
-      }).then(function () {
-        saveItem.busy = false; $('saveBtn').textContent = 'Save punch item'; updateSave();
-      });
+        resetForm(); $('nameCard').style.display = 'none';
+      }).catch(function (e) { toast('Not saved: ' + e.message, 5000); log('Save failed: ' + e.message); })
+        .then(function () { saveItem.busy = false; $('saveBtn').textContent = 'Save punch item'; updateSave(); });
     }
     function resetForm() {
       photo = null; $('photo').value = ''; $('prev').style.display = 'none'; $('photoBtn').textContent = 'Take photo';
@@ -430,105 +740,88 @@
       $('desc').value = ''; $('locNote').value = ''; $('hp').checked = false; $('hp').disabled = false;
       $('quick').style.display = 'none'; $('due').value = '';
       fixes = []; setGps('gray', 'Searching…', 'Walk to the next item. Getting a fresh location…');
-      window.scrollTo(0, 0);
-      updateSave();
+      window.scrollTo(0, 0); updateSave();
     }
 
-    // ================= ITEMS LIST =================
-    function refreshItems() {
-      api('listItems').then(function (j) { S.items = j.items; renderItems(); })
-        .catch(function (e) { log('Refresh failed: ' + e.message); });
+    // ================= MARK COMPLETE (contractor) =================
+    function setupComplete() {
+      $('aPhoto').onchange = function (e) {
+        var f = e.target.files && e.target.files[0]; if (!f) return;
+        resizePhoto(f, function (dataUrl) { aPhoto = { base64: dataUrl.split(',')[1] }; $('aPrev').src = dataUrl; $('aPrev').style.display = 'block'; $('aPhotoBtn').textContent = 'Retake after photo'; updateComplete(); });
+      };
+      $('cSave').onclick = saveComplete;
+    }
+    function openComplete(id) {
+      cItem = itemById(id); if (!cItem) return;
+      aPhoto = null; $('aPhoto').value = ''; $('aPrev').style.display = 'none'; $('aPhotoBtn').textContent = 'Take after photo'; $('cNotes').value = '';
+      $('cInfo').innerHTML = '<h2>Complete #' + cItem.no + ' · ' + esc(cItem.category) + '</h2><p style="margin:0">' + esc(cItem.description) + '</p>' +
+        (cItem.locationNote ? '<p class="small">Location: ' + esc(cItem.locationNote) + '</p>' : '') +
+        (cItem.status === 'Rejected' && cItem.rejectReason ? '<p style="color:#991b1b;font-size:14px"><b>Rejected last time:</b> ' + esc(cItem.rejectReason) + '</p>' : '') +
+        '<div class="acts"><button data-act="photo" data-file="' + esc(cItem.beforePhotoId) + '" data-box="cBefore">Before photo</button></div><div id="cBefore"></div>';
+      show('vComplete'); renderGps(); updateComplete();
+      if (!myName()) $('nameCard').style.display = 'block';
+    }
+    function completeMissing() {
+      var m = [];
+      if (!myName()) m.push('your name');
+      if (!aPhoto) m.push('an after photo');
+      if (!currentFix()) m.push('your location');
+      return m;
+    }
+    function updateComplete() {
+      if (S.role !== 'contractor' || !cItem) return;
+      var m = completeMissing();
+      $('cSave').disabled = m.length > 0 || saveComplete.busy;
+      $('cHint').textContent = m.length ? 'Still needed: ' + m.join(', ') : '';
+    }
+    function saveComplete() {
+      if (completeMissing().length || saveComplete.busy) return;
+      var f = currentFix();
+      saveComplete.busy = true; $('cSave').disabled = true; $('cSave').textContent = 'Saving…';
+      api('completeItem', { itemId: cItem.id, photoBase64: aPhoto.base64, lat: f.lat, lng: f.lng, accuracy: f.acc, notes: $('cNotes').value.trim(), name: myName() })
+        .then(function (j) {
+          upsertItem(j.item); renderAll();
+          toast('#' + j.item.no + ' marked complete. The engineer will check it.');
+          log('Completed ' + j.item.id); cItem = null; $('nameCard').style.display = 'none'; goBack();
+        }).catch(function (e) { toast('Not saved: ' + e.message, 5000); log('Complete failed: ' + e.message); })
+        .then(function () { saveComplete.busy = false; $('cSave').textContent = 'Mark complete'; updateComplete(); });
     }
 
-    function statusBadge(s) {
-      var map = { 'Open': 'b-bad', 'Completed': 'b-ok', 'Approved': 'b-good', 'Rejected': 'b-bad' };
-      return '<span class="badge ' + (map[s] || 'b-gray') + '">' + esc(s === 'Completed' ? 'Awaiting check' : s) + '</span>';
+    // ================= REVIEW (engineer) =================
+    function setupReview() {
+      $('rApprove').onclick = function () { review('approve'); };
+      $('rRejectOpen').onclick = function () { $('rRejectBox').style.display = 'block'; $('rReason').focus(); };
+      $('rReason').oninput = function () { $('rReject').disabled = !$('rReason').value.trim(); };
+      $('rReject').onclick = function () { review('reject'); };
     }
-    function dueBadge(it) {
-      if (it.status === 'Approved') return '';
-      var d = effectiveDue(it); if (!d) return '';
-      var n = daysUntil(d);
-      if (n < 0) return '<span class="badge b-bad">Overdue ' + (-n) + 'd</span>';
-      if (n === 0) return '<span class="badge b-ok">Due today</span>';
-      if (n <= 3) return '<span class="badge b-ok">Due ' + fmtDate(d) + '</span>';
-      return '<span class="badge b-gray">Due ' + fmtDate(d) + (it.dueDate ? '' : ' (project)') + '</span>';
+    function openReview(id) {
+      rItem = itemById(id); if (!rItem) return;
+      var c = conById(rItem.contractorId) || { company: '' };
+      var moved = (rItem.doneLat != null) ? distM(rItem.lat, rItem.lng, rItem.doneLat, rItem.doneLng) : null;
+      $('rInfo').innerHTML = '<h2>Review #' + rItem.no + ' · ' + esc(rItem.category) + '</h2>' +
+        '<p style="margin:0">' + esc(rItem.description) + '</p>' +
+        '<p class="small">' + esc(c.company) + ' · completed by ' + esc(rItem.completedBy) + ' · ' + fmtWhen(rItem.completedAt) + '</p>' +
+        (rItem.doneNotes ? '<p style="font-size:14px"><b>Contractor note:</b> ' + esc(rItem.doneNotes) + '</p>' : '') +
+        (moved != null ? '<p class="small">After photo taken <b>' + fmtDist(moved) + '</b> from the original pin' + (moved > 50 ? ' (check it is the right spot)' : '') + '.</p>' : '');
+      $('rBefore').innerHTML = 'Loading…'; $('rAfter').innerHTML = 'Loading…';
+      $('rRejectBox').style.display = 'none'; $('rReason').value = ''; $('rReject').disabled = true;
+      show('vReview');
+      if (!myName()) $('nameCard').style.display = 'block';
+      fetchPhoto(rItem.beforePhotoId).then(function (s) { $('rBefore').innerHTML = '<img src="' + s + '" alt="Before">'; }).catch(function () { $('rBefore').textContent = 'Could not load'; });
+      if (rItem.afterPhotoId) fetchPhoto(rItem.afterPhotoId).then(function (s) { $('rAfter').innerHTML = '<img src="' + s + '" alt="After">'; }).catch(function () { $('rAfter').textContent = 'Could not load'; });
     }
-    function isOverdue(it) { var d = effectiveDue(it); return it.status !== 'Approved' && d && daysUntil(d) < 0; }
-    function isOpenish(it) { return it.status === 'Open' || it.status === 'Rejected'; }
-
-    var FILTERS = [
-      ['open', 'Open', isOpenish],
-      ['high', 'High priority', function (it) { return it.highPriority && it.status !== 'Approved'; }],
-      ['overdue', 'Overdue', isOverdue],
-      ['check', 'Awaiting check', function (it) { return it.status === 'Completed'; }],
-      ['all', 'All', function () { return true; }]
-    ];
-
-    function renderItems() {
-      var items = S.items.slice();
-      // summary
-      var open = items.filter(isOpenish).length, over = items.filter(isOverdue).length;
-      var hi = items.filter(function (it) { return it.highPriority && it.status !== 'Approved'; }).length;
-      var dl = S.project.deadline ? daysUntil(S.project.deadline) : null;
-      $('summary').innerHTML =
-        '<div class="row"><b>' + open + ' open</b><span>' + (hi ? '<span class="badge b-bad">' + hi + ' high priority</span> ' : '') +
-        (over ? '<span class="badge b-bad">' + over + ' overdue</span>' : '') + '</span></div>' +
-        (dl !== null ? '<div class="small" style="margin-top:6px">' + (dl >= 0 ? 'Punch list due in ' + dl + ' day' + (dl === 1 ? '' : 's') : 'Punch list deadline passed ' + (-dl) + ' days ago') +
-        ' (' + fmtDate(S.project.deadline) + ') · ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' total</div>' : '');
-
-      $('filters').innerHTML = FILTERS.map(function (f) {
-        var n = items.filter(f[2]).length;
-        return '<button data-f="' + f[0] + '" class="' + (S.filter === f[0] ? 'on' : '') + '">' + f[1] + ' (' + n + ')</button>';
-      }).join('');
-      Array.prototype.forEach.call($('filters').children, function (b) { b.onclick = function () { S.filter = b.getAttribute('data-f'); renderItems(); }; });
-
-      var fn = FILTERS.filter(function (f) { return f[0] === S.filter; })[0][2];
-      var shown = items.filter(fn).sort(function (a, b) {
-        if (a.highPriority !== b.highPriority) return a.highPriority ? -1 : 1;
-        var da = effectiveDue(a) || '9999', db = effectiveDue(b) || '9999';
-        if (da !== db) return da < db ? -1 : 1;
-        return a.no - b.no;
-      });
-
-      if (!shown.length) {
-        $('list').innerHTML = '<div class="empty">' + (items.length ? 'Nothing in this filter.' :
-          (S.role === 'engineer' ? 'No punch items yet. Tap <b>New item</b> to create the first one.' : 'No punch items assigned to you yet.')) + '</div>';
-        return;
-      }
-      $('list').innerHTML = shown.map(function (it) {
-        var c = conById(it.contractorId) || { company: 'Unknown', color: '#9ca3af' };
-        var dir = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + it.lat + ',' + it.lng;
-        return '<div class="item"><div class="bar" style="background:' + esc(c.color) + '"></div><div class="body">' +
-          '<div class="row"><h3>#' + it.no + ' · ' + esc(it.category) + '</h3>' + (it.highPriority ? '<span class="badge b-bad">HIGH</span>' : '') + '</div>' +
-          '<p>' + esc(it.description) + '</p>' +
-          (it.locationNote ? '<p class="small">📍 ' + esc(it.locationNote) + '</p>' : '') +
-          '<div class="meta">' + statusBadge(it.status) + dueBadge(it) +
-          '<span class="badge b-blue"><span class="swatch" style="background:' + esc(c.color) + '"></span>' + esc(c.company) + '</span></div>' +
-          '<div class="small" style="margin-top:8px">' + esc(it.id) + ' · by ' + esc(it.createdBy) + ' · ' + fmtWhen(it.createdAt) +
-          (it.accuracy != null ? ' · GPS ±' + Math.round(it.accuracy) + ' m' : '') + '</div>' +
-          (it.rejectReason && it.status === 'Rejected' ? '<p class="small" style="color:#991b1b">Rejected: ' + esc(it.rejectReason) + '</p>' : '') +
-          '<div class="acts"><button data-photo="' + esc(it.beforePhotoId) + '" data-for="' + esc(it.id) + '">Photo</button>' +
-          '<a href="' + dir + '" target="_blank" rel="noopener">Directions</a></div>' +
-          '<div id="ph-' + esc(it.id) + '"></div>' +
-          '</div></div>';
-      }).join('');
-
-      Array.prototype.forEach.call($('list').querySelectorAll('button[data-photo]'), function (b) {
-        b.onclick = function () { loadPhoto(b.getAttribute('data-photo'), b.getAttribute('data-for'), b); };
-      });
-    }
-
-    var photoCache = {};
-    function loadPhoto(fileId, itemId, btn) {
-      var box = $('ph-' + itemId);
-      if (box.innerHTML) { box.innerHTML = ''; btn.textContent = 'Photo'; return; }
-      if (photoCache[fileId]) { box.innerHTML = '<img src="' + photoCache[fileId] + '" alt="Before photo">'; btn.textContent = 'Hide photo'; return; }
-      btn.textContent = 'Loading…';
-      api('getPhoto', { fileId: fileId }).then(function (j) {
-        photoCache[fileId] = 'data:' + j.mime + ';base64,' + j.base64;
-        box.innerHTML = '<img src="' + photoCache[fileId] + '" alt="Before photo">';
-        btn.textContent = 'Hide photo';
-      }).catch(function (e) { btn.textContent = 'Photo'; toast('Photo failed: ' + e.message, 4000); });
+    function review(decision) {
+      if (!rItem || review.busy) return;
+      if (!myName()) { toast('Enter your name at the top first'); $('nameCard').style.display = 'block'; window.scrollTo(0, 0); return; }
+      var f = currentFix();
+      review.busy = true;
+      api('reviewItem', { itemId: rItem.id, decision: decision, reason: $('rReason').value.trim(), name: myName(), lat: f ? f.lat : '', lng: f ? f.lng : '' })
+        .then(function (j) {
+          upsertItem(j.item); renderAll();
+          toast(decision === 'approve' ? '#' + j.item.no + ' approved' : '#' + j.item.no + ' sent back to the contractor');
+          log((decision === 'approve' ? 'Approved ' : 'Rejected ') + j.item.id); rItem = null; goBack();
+        }).catch(function (e) { toast('Not saved: ' + e.message, 5000); log('Review failed: ' + e.message); })
+        .then(function () { review.busy = false; });
     }
   })();
   </script>
